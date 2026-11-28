@@ -1,0 +1,52 @@
+"""Helper library that creates a throw-away key pair for the acceptance tests.
+
+Plain texts are generated here and only returned encrypted, so they never appear as
+keyword arguments in the logs. Every plain text contains ``CANARY_MARKER``;
+``atest/check_leaks.py`` fails the run if that marker shows up in ``output.xml``.
+"""
+
+import secrets
+from pathlib import Path
+
+from nacl import pwhash
+from robot.api.deco import keyword, library
+from robot.libraries.BuiltIn import BuiltIn
+
+from CryptoLibrary.utils import CryptoUtility
+
+CANARY_MARKER = 'LeakCanary'
+PASSWORD = 'acceptance-test-password'
+
+
+@library(scope='GLOBAL')
+class TestKeyStore:
+    def __init__(self):
+        self._crypto = None
+
+    @keyword
+    def create_test_key_store(self, save_password: bool = False) -> str:
+        """Creates a key pair in ``${OUTPUT_DIR}/keys`` and returns that path."""
+        key_path = Path(BuiltIn().get_variable_value('${OUTPUT_DIR}')) / 'keys'
+        crypto = CryptoUtility(str(key_path))
+        crypto.ops = pwhash.argon2i.OPSLIMIT_MIN
+        crypto.mem = pwhash.argon2i.MEMLIMIT_MIN
+        crypto.password = PASSWORD
+        crypto.generate_key_pair()
+        crypto.export_private_key_to_file()
+        crypto.export_public_key_to_file()
+        if save_password:
+            crypto.export_password_hash_to_file()
+        else:
+            crypto.delete_password_hash_file()
+        self._crypto = crypto
+        return str(key_path)
+
+    @keyword
+    def get_test_key_password(self) -> str:
+        return PASSWORD
+
+    @keyword
+    def create_encrypted_secret(self, length: int = 24) -> str:
+        """Returns the cipher text of a new random secret that contains the canary marker."""
+        plain = f'{CANARY_MARKER}{secrets.token_urlsafe(length)}'
+        return self._crypto.encrypt_text(plain)
