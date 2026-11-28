@@ -58,6 +58,23 @@ Each bug fix starts with a failing test that reproduces it (TDD).
   protection beyond hiding the original password. *Won't fix (by design: it is a saved
   password). Documented in Stage 2.*
 
+## Found in the Stage 2 review (fixed unless noted)
+
+- [x] Names, documentation, tags, metadata and control structure messages were not concealed.
+  Test and GROUP names cannot be concealed (written before listeners run) – *documented*.
+- [x] Escaped forms of secrets (repr, JSON) were not concealed.
+- [x] Private key files were world-readable.
+- [x] One invalid `crypt:` variable stopped all automatic decryption.
+- [x] CLI crashed on invalid cipher texts, a wrong password, a missing key pair and Ctrl+C.
+- [x] Malformed `private_key.json` raised raw errors; argon2 parameters were not validated.
+- [x] `Unsuppress Logging` without/after double `Suppress Logging`, declined CLI key path,
+  whitespace around cipher texts.
+- [ ] Concealing only works in suites that import CryptoLibrary – *won't fix, documented*.
+- [ ] `Log To Console` / `Log … console=True` are not concealed – *won't fix, documented*.
+- [ ] Failure messages are concealed before `Run Keyword And Expect Error` / `TRY/EXCEPT` match
+  them (side effect of #18) – *documented, decision pending*.
+- [ ] GitHub #22: no decryption when the library is imported in Suite Setup – *issue triage*.
+
 ## Cleanup
 
 - [ ] `CryptoLibrary.disable_logging` attribute is never used.

@@ -107,6 +107,24 @@ class CryptoLibrary:
     This works always and can not be disabled.
     No need to use special keywords for this.
 
+    Concealed are log messages, variable assignments, FOR loop variables, failure messages of
+    keywords, tests and suites (also on the console), documentation, tags and metadata.
+    Escaped forms of a value, as in the ``repr`` of lists and dictionaries or in JSON, are
+    concealed as well.
+
+    Known limitations:
+
+    - Concealing only works in suites that import CryptoLibrary. A decrypted value that is passed
+      on, e.g. with ``Set Global Variable``, is visible in suites without the import.
+    - ``Log To Console`` and ``Log`` with ``console=True`` write to the console directly. The
+      console output is not concealed.
+    - Test names and ``GROUP`` names are written before CryptoLibrary is notified, so a secret in
+      a name is visible.
+    - Failure messages are concealed before ``Run Keyword And Expect Error`` or ``TRY/EXCEPT``
+      see them. Patterns that contain the plain value no longer match; match on ``***``
+      or use a glob pattern instead.
+    - Values that were logged before ``Conceal Text In Logs`` was called stay visible.
+
     |
 
     Usage in Test
