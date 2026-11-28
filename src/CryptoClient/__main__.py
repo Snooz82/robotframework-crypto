@@ -12,7 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from questionary import Style, print, prompt
+from questionary import Style, prompt
+from questionary import print as qprint
 
 from CryptoLibrary.utils import CryptoUtility
 
@@ -55,7 +56,7 @@ class Encrypter:
             elif answer['questions'] == 'open config':
                 self.configure_public_key()
             answer = prompt(questions, style=custom_style_fancy)
-        print('Bye Bye...')
+        qprint('Bye Bye...')
 
     def encrypt(self):  # 1
         questions = [
@@ -67,12 +68,12 @@ class Encrypter:
         ]
         crypto = CryptoUtility()
         if not crypto.import_public_key_from_file():
-            print('No public Key found!')
+            qprint('No public Key found!')
         else:
             answer = prompt(questions, style=custom_style_fancy)
-            print('Encrypted password: (use incl. "crypt:")\n')
+            qprint('Encrypted password: (use incl. "crypt:")\n')
             cipher_text = crypto.encrypt_text(answer['password'])
-            print(f'{cipher_text}\n', style='bold blink #06c8ff')
+            qprint(f'{cipher_text}\n', style='bold blink #06c8ff')
 
     def configure_public_key(self):  # 3.2
         questions = [
@@ -113,10 +114,10 @@ class Encrypter:
         if answer['public_key'] != '':
             try:
                 crypto.set_public_key(answer['public_key'])
-                print(crypto.export_public_key_to_file())
-                print('Key successfully stored!\n')
+                qprint(crypto.export_public_key_to_file())
+                qprint('Key successfully stored!\n')
             except Exception as e:
-                print(e)
+                qprint(e)
         self.main_menu()
 
     def delete_public_key(self):
@@ -133,13 +134,13 @@ class Encrypter:
         if answer['delete_public'] == 'yes':
             crypto = CryptoUtility()
             if crypto.delete_public_key_file():
-                print('Successfully deleted!')
+                qprint('Successfully deleted!')
 
     def _show_public_key(self):
         crypto = CryptoUtility()
         key = crypto.import_public_key_from_file()
         if key:
-            print(f'Public Key: {key}\n')
+            qprint(f'Public Key: {key}\n')
 
 
 if __name__ == '__main__':

@@ -17,7 +17,8 @@ import os
 import re
 from contextlib import suppress
 
-from nacl import exceptions, hash, pwhash, secret, utils
+from nacl import exceptions, pwhash, secret, utils
+from nacl import hash as nacl_hash
 from nacl.encoding import Base64Encoder, RawEncoder
 from nacl.public import PrivateKey, PublicKey, SealedBox
 
@@ -25,7 +26,7 @@ from nacl.public import PrivateKey, PublicKey, SealedBox
 class CryptoUtility:
     PRIVATE_KEY_FILE = 'private_key.json'
     PUBLIC_KEY_FILE = 'public_key.key'
-    PASSWORD_HASH_FILE = 'password_hash.json'
+    PASSWORD_HASH_FILE = 'password_hash.json'  # noqa: S105 - a file name, not a password
     CIPHER_PATTERN = '^crypt:(.*)'
 
     def __init__(self, key_path=None, password=None):
@@ -40,7 +41,7 @@ class CryptoUtility:
         self._password_hash = None
         self._key_path = None
         if not key_path:
-            path, file = os.path.split(os.path.abspath(__file__))
+            path = os.path.dirname(os.path.abspath(__file__))
             self.key_path = os.path.join(path, '../keys/')
         else:
             self.key_path = key_path
@@ -67,7 +68,7 @@ class CryptoUtility:
             raise ValueError(f'key_path: "{key_path}" is not a valid directory!')
         if not os.access(key_path, os.W_OK | os.X_OK):
             raise PermissionError(
-                f'Permission Denied.' f'key_path: "{key_path}" is not writeable or not executable.'
+                f'Permission Denied.key_path: "{key_path}" is not writeable or not executable.'
             )
         self._key_path = key_path
         self.private_key_store = os.path.join(self.key_path, self.PRIVATE_KEY_FILE)
@@ -83,7 +84,7 @@ class CryptoUtility:
     @password.setter
     def password(self, password: str):
         if password and password != '':
-            self._password_hash = self._base64(hash.sha512(str.encode(password), RawEncoder))
+            self._password_hash = self._base64(nacl_hash.sha512(str.encode(password), RawEncoder))
 
     def generate_key_pair(self):
         self.private_key = PrivateKey.generate()
