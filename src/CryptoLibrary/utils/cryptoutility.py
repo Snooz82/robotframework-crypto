@@ -99,6 +99,11 @@ class CryptoUtility:
         self.password_hash_file = os.path.join(self.key_path, self.PASSWORD_HASH_FILE)
 
     @property
+    def private_key_error(self) -> PrivateKeyError | None:
+        """Why the last import of the private key failed, ``None`` if it did not fail."""
+        return self._private_key_error
+
+    @property
     def password(self):
         if not self._password_hash:
             self._import_password_hash_from_file(True)
