@@ -14,6 +14,7 @@
 
 import re
 
+from robot import result as result_model
 from robot.api import logger
 from robot.libraries.BuiltIn import BuiltIn
 
@@ -23,6 +24,12 @@ from CryptoLibrary.utils import CryptoUtility
 __version__ = '0.4.2'
 
 NEVER_MATCHING_PATTERN = re.compile(r'(?!)')
+NAMED_RESULTS = (
+    result_model.TestSuite,
+    result_model.TestCase,
+    result_model.Keyword,
+    *((result_model.Group,) if hasattr(result_model, 'Group') else ()),  # RF >= 7.2
+)
 ASSIGNMENT_MESSAGE = re.compile(r'(?P<var>[$@&]\{[\w ]+\})\s*=\s*(?P<value>.*)')
 
 
@@ -332,9 +339,11 @@ class CryptoLibrary:
 
     def _start_test(self, test, result):
         self._decrypt_variable_in_scope(self.builtin.set_test_variable)
+        self._conceal_result(result)
 
     def _start_suite(self, suite, result):
         self._decrypt_variable_in_scope(self.builtin.set_suite_variable)
+        self._conceal_result(result)
 
     def _start_for_iteration(self, data, result):
         for variable in result.assign:
@@ -342,18 +351,43 @@ class CryptoLibrary:
                 result.assign[variable] = '***'
 
     def _end_keyword(self, data, result):
-        self._conceal_status_message(result)
+        self._conceal_result(result)
+
+    def _end_body_item(self, data, result):
+        """Control structures like WHILE, GROUP, IF and TRY (RF 7 listener API)."""
+        self._conceal_result(result)
 
     def _end_test(self, test, result):
-        self._conceal_status_message(result)
+        self._conceal_result(result)
 
     def _end_suite(self, suite, result):
-        self._conceal_status_message(result)
+        self._conceal_result(result)
 
-    def _conceal_status_message(self, result):
-        """Failure messages are not log messages, so they must be concealed separately."""
-        if self.value_list and result.message:
-            result.message = self.secret_pattern.sub('***', result.message)
+    def _conceal_result(self, result):
+        """Conceals secrets in the parts of a result that are not log messages.
+
+        Status messages, names, documentation, tags and metadata are written to output.xml
+        and the console, but never pass the ``log_message`` listener.
+        """
+        if not self.value_list:
+            return
+        # Only read ``name`` where it is a real attribute: e.g. ``WhileIteration.name`` is
+        # deprecated in RF 7 and emits a warning.
+        has_name = isinstance(result, NAMED_RESULTS)
+        for attribute in ('name', 'doc', 'message') if has_name else ('message',):
+            value = getattr(result, attribute, None)
+            if isinstance(value, str) and value:
+                setattr(result, attribute, self._conceal(value))
+        tags = getattr(result, 'tags', None)
+        if tags:
+            result.tags = [self._conceal(tag) for tag in tags]
+        metadata = getattr(result, 'metadata', None)
+        if metadata:
+            for key, value in list(metadata.items()):
+                metadata[key] = self._conceal(value)
+
+    def _conceal(self, text: str) -> str:
+        return self.secret_pattern.sub('***', text)
 
     def _decrypt_variable_in_scope(self, set_scope_variable):
         if self.variable_decryption:

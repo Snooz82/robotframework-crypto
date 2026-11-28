@@ -16,8 +16,10 @@ from pathlib import Path
 import pytest
 import robot
 from robot.api import ExecutionResult
+from robot.version import VERSION as ROBOT_VERSION
 
 SECRET = 'Pl41n-S3cr3t-Value'
+RF_VERSION = tuple(int(part) for part in ROBOT_VERSION.split('.')[:2])
 OTHER_SECRET = 'An0ther-H1dden-Value'
 
 
@@ -684,3 +686,98 @@ class TestLoggedTextIsNeverEvaluated:
         messages = run.messages()
         assert '${with space} = "***"' in messages
         assert '${über} = "***"' in messages
+
+
+NAMES_ARE_WRITTEN_BEFORE_LISTENERS = pytest.mark.xfail(
+    reason=(
+        'Known limitation: Robot Framework writes test and GROUP names to output.xml and the '
+        'console before library listeners are called, so they cannot be concealed.'
+    ),
+    strict=True,
+)
+
+
+class TestNamesDocsAndTagsAreMasked:
+    def test_doc_and_tags_with_variable_decryption(self, robot_env):
+        run = robot_env("""
+            *** Settings ***
+            Library    CryptoLibrary    ${PASSWORD}    variable_decryption=True    key_path=${KEY_PATH}
+
+            *** Test Cases ***
+            Login
+                [Documentation]    uses ${CIPHER}
+                [Tags]    t-${CIPHER}
+                No Operation
+            """)
+        assert run.rc == 0, run.console
+        run.assert_no_leak()
+        test = next(iter(run.result.suite.all_tests))
+        assert test.doc == 'uses ***'
+        assert list(test.tags) == ['t-***']
+
+    @NAMES_ARE_WRITTEN_BEFORE_LISTENERS
+    def test_test_name_with_variable_decryption(self, robot_env):
+        run = robot_env("""
+            *** Settings ***
+            Library    CryptoLibrary    ${PASSWORD}    variable_decryption=True    key_path=${KEY_PATH}
+
+            *** Test Cases ***
+            Login ${CIPHER}
+                No Operation
+            """)
+        run.assert_no_leak()
+
+    def test_set_documentation_tags_and_metadata(self, robot_env):
+        run = robot_env(f"""
+            *** Settings ***
+            {LIBRARY}
+
+            *** Test Cases ***
+            Set Things
+                ${{plain}}    Get Decrypted Text    ${{CIPHER}}
+                Set Test Documentation    doc ${{plain}}
+                Set Tags    tag-${{plain}}
+                Set Suite Metadata    key    meta ${{plain}}
+                Set Suite Documentation    suite doc ${{plain}}
+            """)
+        assert run.rc == 0, run.console
+        run.assert_no_leak()
+        assert SECRET not in run.console
+        suite = run.result.suite
+        assert suite.doc == 'suite doc ***'
+        assert suite.metadata['key'] == 'meta ***'
+        test = next(iter(suite.all_tests))
+        assert test.doc == 'doc ***'
+        assert 'tag-***' in test.tags
+
+    @NAMES_ARE_WRITTEN_BEFORE_LISTENERS
+    @pytest.mark.skipif(RF_VERSION < (7, 2), reason='GROUP is new in RF 7.2')
+    def test_group_name(self, robot_env):
+        run = robot_env(f"""
+            *** Settings ***
+            {LIBRARY}
+
+            *** Test Cases ***
+            Group
+                ${{plain}}    Get Decrypted Text    ${{CIPHER}}
+                GROUP    group ${{plain}}
+                    No Operation
+                END
+            """)
+        run.assert_no_leak()
+
+    def test_while_limit_message(self, robot_env):
+        run = robot_env(f"""
+            *** Settings ***
+            {LIBRARY}
+
+            *** Test Cases ***
+            While Limit
+                ${{plain}}    Get Decrypted Text    ${{CIPHER}}
+                WHILE    True    limit=2    on_limit_message=limit ${{plain}}
+                    No Operation
+                END
+            """)
+        assert run.rc == 1
+        run.assert_no_leak()
+        assert SECRET not in run.console
