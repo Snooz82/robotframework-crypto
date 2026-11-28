@@ -285,6 +285,7 @@ class CryptoLibrary:
         self._secret_pattern = NEVER_MATCHING_PATTERN
         self.crypto = CryptoUtility(key_path)
         self.original_log_level = 'INFO'
+        self._logging_suppressed = False
         self.disable_logging = False
         if password:
             self.crypto.password = password
@@ -342,10 +343,16 @@ class CryptoLibrary:
     def suppress_logging(self, disable: bool = True):
         """Disables the logging of robot framework until ``Unsuppress Logging`` has been called."""
         if disable:
+            if self._logging_suppressed:
+                return  # Keep the level from before the first call.
             logger.info('disable logging...')
             self.original_log_level = self.builtin.set_log_level('NONE')
+            self._logging_suppressed = True
         else:
+            if not self._logging_suppressed:
+                return  # Nothing to restore, keep the current level.
             self.builtin.set_log_level(self.original_log_level)
+            self._logging_suppressed = False
             logger.info('enable logging...')
             logger.debug(f'Switching Loglevel from NONE to {self.original_log_level}.')
 
