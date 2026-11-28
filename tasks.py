@@ -37,12 +37,6 @@ def _run(ctx: Context, command: str, **kwargs):
     return ctx.run(command, pty=sys.platform != 'win32' and sys.stdout.isatty(), **kwargs)
 
 
-def _rf_major() -> int:
-    from robot.version import VERSION
-
-    return int(VERSION.split('.')[0])
-
-
 @task
 def clean(ctx: Context):
     """Remove build artifacts, caches and test results."""
@@ -80,10 +74,9 @@ def atest(ctx: Context, args: str = ''):
     """Run the Robot Framework acceptance tests and check output.xml for leaked secrets."""
     output_dir = RESULTS / 'atest'
     shutil.rmtree(output_dir, ignore_errors=True)
-    excludes = '--exclude require-rf7' if _rf_major() < 7 else ''
     result = _run(
         ctx,
-        f'{PYTHON} -m robot --outputdir {_q(output_dir)} {excludes} {args} atest',
+        f'{PYTHON} -m robot --outputdir {_q(output_dir)} {args} atest',
         warn=True,
     )
     leaks = _run(ctx, f'{PYTHON} atest/check_leaks.py {_q(output_dir / "output.xml")}', warn=True)

@@ -14,7 +14,7 @@ For more information about Robot Framework, see http://robotframework.org.
 Installation
 ------------
 
-CryptoLibrary requires Python >= 3.11 and Robot Framework >= 6.0.
+CryptoLibrary requires Python >= 3.11 and Robot Framework >= 7.1.
 If you have Python with pip installed, you can simply run:
 
 ``pip install --upgrade robotframework-crypto``
