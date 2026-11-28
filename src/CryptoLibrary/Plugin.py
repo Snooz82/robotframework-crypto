@@ -64,12 +64,13 @@ class Plugin(LibraryComponent):
     def input_password(self, locator, password, clear=True):
         """Types the given password into the text field identified by ``locator``.
 
-        The `password` argument may be encrypted with CryptoLibrary.
-        Then this Keyword decrypts it automatically.
-        Be aware that the crypt: prefix is needed for automatic decryption.
+        *Arguments:*
 
-        See the `Locating elements` section for details about the locator
-        syntax. See `Input Text` for ``clear`` argument details.
+          - ``locator``: The text field. See the `Locating elements` section for details
+            about the locator syntax.
+          - ``password``: The password. A value encrypted with CryptoLibrary is decrypted
+            automatically; it needs the ``crypt:`` prefix.
+          - ``clear``: Clear the text field before typing. See `Input Text`.
 
         Difference compared to `Input Text` is that this keyword does not
         log the given password on the INFO level. Notice that if you use

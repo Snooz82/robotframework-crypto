@@ -152,22 +152,22 @@ and then ``"Get Decrypted Text"`` isn't needed.
 Importing of CryptoLibrary
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-+--------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------+
-| **password:**            | Password for private key can be given as argument. This should be stored as secret! Use environment variables instead of hard coding it here.            |
-+--------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------+
-| **variable_decryption:** | If set to ``True`` all variables that are available on Test Suite or on Test Case start,                                                                 |
-|                          | that contain a encrypted text, will be decrypted automatically.                                                                                          |
-|                          | When CryptoLibrary is imported with ``Import Library``, e.g. in a Suite Setup, the variables of the                                                      |
-|                          | current suite (or test) are decrypted during the import.                                                                                                 |
-+--------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------+
-| **key_path:**            | A path that defines where the key pair is stored physically.                                                                                             |
-|                          | Path needs to be an absolute path or relative to the current working directory.                                                                          |
-+--------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------+
-| **decrypt_on_use:**      | If set to ``True``, a keyword argument whose complete value is a cipher text is decrypted                                                                |
-|                          | when the keyword is called, e.g. ``Login    ${PASSWORD}`` or ``password=${PASSWORD}``.                                                                   |
-|                          | Variables stay encrypted. Works alone or together with ``variable_decryption``.                                                                          |
-|                          | See `Decrypting on use` for what is not decrypted.                                                                                                       |
-+--------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------+
+*Arguments:*
+
+  - ``password``: Password of the private key. Treat it as a secret: give it as environment
+    variable, e.g. ``%{PRIVATE_KEY_PASSWORD}``, instead of writing it into the test data.
+    An empty value is ignored. Without a password, the password saved with the
+    CryptoLibrary command line tool is used.
+  - ``variable_decryption``: If set to ``True``, all variables that are available at the
+    start of a suite or test and contain a cipher text are decrypted automatically. When
+    CryptoLibrary is imported with ``Import Library``, e.g. in a Suite Setup, the variables
+    of the current suite (or test) are decrypted during the import.
+  - ``key_path``: Directory of the key pair. An absolute path, or relative to the current
+    working directory. Default is the ``keys`` directory of the installed package.
+  - ``decrypt_on_use``: If set to ``True``, a keyword argument whose complete value is a
+    cipher text is decrypted when the keyword is called, e.g. ``Login    ${PASSWORD}`` or
+    ``password=${PASSWORD}``. Variables stay encrypted. Works alone or together with
+    ``variable_decryption``. See `Decrypting on use` for what is not decrypted.
 
 |
 

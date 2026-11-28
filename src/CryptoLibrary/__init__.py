@@ -215,22 +215,22 @@ class CryptoLibrary:
     Importing of CryptoLibrary
     ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-    +--------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------+
-    | **password:**            | Password for private key can be given as argument. This should be stored as secret! Use environment variables instead of hard coding it here.            |
-    +--------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------+
-    | **variable_decryption:** | If set to ``True`` all variables that are available on Test Suite or on Test Case start,                                                                 |
-    |                          | that contain a encrypted text, will be decrypted automatically.                                                                                          |
-    |                          | When CryptoLibrary is imported with ``Import Library``, e.g. in a Suite Setup, the variables of the                                                      |
-    |                          | current suite (or test) are decrypted during the import.                                                                                                 |
-    +--------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------+
-    | **key_path:**            | A path that defines where the key pair is stored physically.                                                                                             |
-    |                          | Path needs to be an absolute path or relative to the current working directory.                                                                          |
-    +--------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------+
-    | **decrypt_on_use:**      | If set to ``True``, a keyword argument whose complete value is a cipher text is decrypted                                                                |
-    |                          | when the keyword is called, e.g. ``Login    ${PASSWORD}`` or ``password=${PASSWORD}``.                                                                   |
-    |                          | Variables stay encrypted. Works alone or together with ``variable_decryption``.                                                                          |
-    |                          | See `Decrypting on use` for what is not decrypted.                                                                                                       |
-    +--------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------+
+    *Arguments:*
+
+      - ``password``: Password of the private key. Treat it as a secret: give it as environment
+        variable, e.g. ``%{PRIVATE_KEY_PASSWORD}``, instead of writing it into the test data.
+        An empty value is ignored. Without a password, the password saved with the
+        CryptoLibrary command line tool is used.
+      - ``variable_decryption``: If set to ``True``, all variables that are available at the
+        start of a suite or test and contain a cipher text are decrypted automatically. When
+        CryptoLibrary is imported with ``Import Library``, e.g. in a Suite Setup, the variables
+        of the current suite (or test) are decrypted during the import.
+      - ``key_path``: Directory of the key pair. An absolute path, or relative to the current
+        working directory. Default is the ``keys`` directory of the installed package.
+      - ``decrypt_on_use``: If set to ``True``, a keyword argument whose complete value is a
+        cipher text is decrypted when the keyword is called, e.g. ``Login    ${PASSWORD}`` or
+        ``password=${PASSWORD}``. Variables stay encrypted. Works alone or together with
+        ``variable_decryption``. See `Decrypting on use` for what is not decrypted.
 
     |
 
@@ -349,23 +349,24 @@ class CryptoLibrary:
         key_path: str | None = None,
         decrypt_on_use: bool = False,
     ):
-        """
-        +--------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------+
-        | **password:**            | Password for private key can be given as argument. This should be stored as secret! Use environment variables instead of hard coding it here.            |
-        +--------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------+
-        | **variable_decryption:** | If set to ``True`` all variables that are available on Test Suite or on Test Case start,                                                                 |
-        |                          | that contain a encrypted text, will be decrypted automatically.                                                                                          |
-        |                          | When CryptoLibrary is imported with ``Import Library``, e.g. in a Suite Setup, the variables of the                                                      |
-        |                          | current suite (or test) are decrypted during the import.                                                                                                 |
-        +--------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------+
-        | **key_path:**            | A path that defines where the key pair is stored physically.                                                                                             |
-        |                          | Path needs to be an absolute path or relative to the current working directory.                                                                          |
-        +--------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------+
-        | **decrypt_on_use:**      | If set to ``True``, a keyword argument whose complete value is a cipher text is decrypted                                                                |
-        |                          | when the keyword is called, e.g. ``Login    ${PASSWORD}`` or ``password=${PASSWORD}``.                                                                   |
-        |                          | Variables stay encrypted. Works alone or together with ``variable_decryption``.                                                                          |
-        |                          | See `Decrypting on use` for what is not decrypted.                                                                                                       |
-        +--------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------+
+        """Imports CryptoLibrary.
+
+        *Arguments:*
+
+          - ``password``: Password of the private key. Treat it as a secret: give it as environment
+            variable, e.g. ``%{PRIVATE_KEY_PASSWORD}``, instead of writing it into the test data.
+            An empty value is ignored. Without a password, the password saved with the
+            CryptoLibrary command line tool is used.
+          - ``variable_decryption``: If set to ``True``, all variables that are available at the
+            start of a suite or test and contain a cipher text are decrypted automatically. When
+            CryptoLibrary is imported with ``Import Library``, e.g. in a Suite Setup, the variables
+            of the current suite (or test) are decrypted during the import.
+          - ``key_path``: Directory of the key pair. An absolute path, or relative to the current
+            working directory. Default is the ``keys`` directory of the installed package.
+          - ``decrypt_on_use``: If set to ``True``, a keyword argument whose complete value is a
+            cipher text is decrypted when the keyword is called, e.g. ``Login    ${PASSWORD}`` or
+            ``password=${PASSWORD}``. Variables stay encrypted. Works alone or together with
+            ``variable_decryption``. See `Decrypting on use` for what is not decrypted.
         """
         self.ROBOT_LIBRARY_LISTENER = self
         self.value_list = []
@@ -437,24 +438,38 @@ class CryptoLibrary:
         return self._secret_pattern
 
     def conceal_text_in_logs(self, text):
-        """This keyword conceals the password, passed as input, in the logs.
-        Only ``***`` will be shown in the logs.
+        """Conceals ``text`` in the logs: only ``***`` is shown instead.
 
-        Because CrytoLibrary is a global Library, this text will be hidden from the point
-        where it is concealed until robot execution ends.
-        Earlier appearances will be visible in the logs!"""
+        *Arguments:*
+
+          - ``text``: The text to conceal, e.g. a password that was not encrypted with
+            CryptoLibrary.
+
+        Because CryptoLibrary is a global library, the text is concealed from this point on
+        until the execution ends. Earlier appearances stay visible in the logs!
+        """
         logger.info('Conceal the text in the logs.')
         self._add_secret(text)
 
     def get_decrypted_text(self, cipher_text: str) -> str:
-        """Decrypts cipher text and returns the plain text.
+        """Decrypts ``cipher_text`` and returns the plain text.
+
+        The plain text is concealed in the logs from now on.
+
+        *Arguments:*
+
+          - ``cipher_text``: The encrypted value, e.g. ``crypt:sZ2i7bIQDlsWKJVhBb+Dz4w=``.
+            The ``crypt:`` prefix is optional.
+
+        *Returns:*
+
+          The plain text.
 
         Example:
 
         .. code :: robotframework
 
             ${plain_text}=    Get Decrypted Text    crypt:sZ2i7bIQDlsWKJVhBb+Dz4w=
-
         """
         if self.decrypt_on_use and cipher_text in self.value_list:
             # Already decrypted on use, e.g. by ``Run Keyword    Get Decrypted Text    ${X}``.
@@ -465,7 +480,13 @@ class CryptoLibrary:
         return plaintext
 
     def suppress_logging(self, disable: bool = True):
-        """Disables the logging of robot framework until ``Unsuppress Logging`` has been called."""
+        """Disables the logging of Robot Framework until `Unsuppress Logging` is called.
+
+        *Arguments:*
+
+          - ``disable``: ``True`` disables the logging, ``False`` restores the log level that
+            was in use before logging was disabled, like `Unsuppress Logging`.
+        """
         if disable:
             if self._logging_suppressed:
                 return  # Keep the level from before the first call.

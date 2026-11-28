@@ -1026,3 +1026,25 @@ def test_init_arguments_are_typed():
     assert parameters['variable_decryption'].annotation is bool
     assert parameters['decrypt_on_use'].annotation is bool
     assert parameters['decrypt_on_use'].default is False
+
+
+def test_argument_documentation(tmp_path):
+    """Robot Framework 7.5 documents arguments separately, older versions show the section."""
+    import json
+
+    from robot.libdoc import libdoc
+
+    output = tmp_path / 'CryptoLibrary.json'
+    libdoc('CryptoLibrary', str(output), format='JSON', quiet=True)
+    spec = json.loads(output.read_text(encoding='utf-8'))
+    init = spec['inits'][0]
+    keyword = next(kw for kw in spec['keywords'] if kw['name'] == 'Get Decrypted Text')
+    if RF_VERSION >= (7, 5):
+        assert all(arg['doc'] for arg in init['args'])
+        assert keyword['args'][0]['doc']
+        assert keyword['returnDoc']
+        assert 'Arguments:' not in init['doc']
+    else:
+        for name in ('password', 'variable_decryption', 'key_path', 'decrypt_on_use'):
+            assert f'<tt class="docutils literal">{name}</tt>' in init['doc']
+        assert 'Arguments:' in init['doc']
