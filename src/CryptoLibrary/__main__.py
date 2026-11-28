@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import json
 import os
 
 from questionary import Style
@@ -46,6 +47,34 @@ def prompt(questions):
 
 
 __version__ = '0.0.3'
+
+
+def _private_key_json_from_input(user_input: str) -> tuple[str | None, str | None]:
+    """Gets the private key store from its content or its path (#29).
+
+    Returns the JSON text and ``None``, or ``None`` and why the input cannot be used.
+    The path may be quoted (e.g. "Copy as path" on Windows), start with ``~`` or be the
+    key path directory that contains private_key.json.
+    """
+    text = user_input.strip()
+    path = os.path.expanduser(text.strip('"\''))
+    if os.path.isdir(path):
+        path = os.path.join(path, CryptoUtility.PRIVATE_KEY_FILE)
+    if os.path.isfile(path):
+        try:
+            with open(path, encoding='utf-8-sig') as file:
+                text = file.read()
+            json.loads(text)
+        except OSError as e:
+            return None, f'The file "{path}" could not be read: {e}'
+        except ValueError as e:  # also UnicodeDecodeError
+            return None, f'The file "{path}" is not a valid private key store: {e}'
+        return text, None
+    try:
+        json.loads(text)
+    except ValueError as e:
+        return None, f'Paste the content of private_key.json or enter its path. ({e})'
+    return text, None
 
 
 class Encrypter:
@@ -263,7 +292,7 @@ class Encrypter:
             {
                 'type': 'input',
                 'name': 'private_key_store',
-                'message': 'Input private key store json:',
+                'message': 'Input private key store json (or the path of private_key.json):',
             },
             {
                 'type': 'password',
@@ -296,10 +325,15 @@ class Encrypter:
         crypto = CryptoUtility(self.key_path)
         answer = prompt(questions)
         if answer['private_key_store'] != '':
+            private_key_json, problem = _private_key_json_from_input(answer['private_key_store'])
+            if problem:
+                print(problem)
+                self.configure_key_pair()
+                return
             print('Setting key pair...')
             try:
                 crypto.password = answer['password']
-                if not crypto.set_private_key(answer['private_key_store']):
+                if not crypto.set_private_key(private_key_json):
                     print(crypto.private_key_error or 'Setting key pair failed!')
                     self.configure_key_pair()
                     return

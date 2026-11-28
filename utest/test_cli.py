@@ -6,6 +6,7 @@ one ``prompt()`` call, in the order the menus ask them.
 
 import json
 import os
+from pathlib import Path
 
 import pytest
 from nacl.encoding import Base64Encoder
@@ -316,7 +317,109 @@ class TestLibraryCliKeyPair:
             ]
         )
         assert files_in(key_path) == []
-        assert capsys.readouterr().out.strip()
+        out = capsys.readouterr().out
+        assert 'Paste the content of private_key.json or enter its path' in out
+        assert 'Expecting property name' in out  # the JSON parser detail
+
+    @pytest.mark.parametrize(
+        'as_input',
+        [
+            str,
+            lambda path: f'"{path}"',
+            lambda path: f"  '{path}'  ",
+            lambda path: str(path.parent),
+        ],
+        ids=['path', 'double quoted', 'single quoted', 'key path directory'],
+    )
+    def test_set_key_pair_from_path(self, library_cli, key_store, password, tmp_path, as_input):
+        target = tmp_path / 'target'
+        target.mkdir()
+        library_cli(
+            [
+                *self.open_key_pair('Set key path'),
+                {'key_path': str(target)},
+                menu('Set key pair from string'),
+                {
+                    'private_key_store': as_input(Path(key_store.private_key_store)),
+                    'password': password,
+                },
+                {'new_pwd': 'No'},
+                {'save_pwd': 'No'},
+                *self.LEAVE,
+            ]
+        )
+        assert files_in(str(target)) == ['private_key.json', 'public_key.key']
+
+    def test_set_key_pair_from_path_in_home(
+        self, library_cli, key_store, password, tmp_path, monkeypatch
+    ):
+        monkeypatch.setenv('HOME', str(Path(key_store.key_path).parent))
+        monkeypatch.setenv('USERPROFILE', str(Path(key_store.key_path).parent))
+        target = tmp_path / 'target'
+        target.mkdir()
+        library_cli(
+            [
+                *self.open_key_pair('Set key path'),
+                {'key_path': str(target)},
+                menu('Set key pair from string'),
+                {'private_key_store': '~/keys/private_key.json', 'password': password},
+                {'new_pwd': 'No'},
+                {'save_pwd': 'No'},
+                *self.LEAVE,
+            ]
+        )
+        assert files_in(str(target)) == ['private_key.json', 'public_key.key']
+
+    @pytest.mark.parametrize(
+        'content', [b'not json', b'\xff\xfe latin-1', b'\xef\xbb\xbfnot json with BOM']
+    )
+    def test_set_key_pair_from_file_that_is_no_key_store(
+        self, library_cli, key_path, tmp_path, capsys, content
+    ):
+        file = tmp_path / 'store.json'
+        file.write_bytes(content)
+        library_cli(
+            [
+                *self.open_key_pair('Set key pair from string'),
+                {'private_key_store': str(file), 'password': 'x'},
+                *self.LEAVE,
+            ]
+        )
+        assert files_in(key_path) == []
+        assert f'"{file}" is not a valid private key store' in capsys.readouterr().out
+
+    def test_set_key_pair_from_file_with_bom(self, library_cli, key_store, password, tmp_path):
+        file = tmp_path / 'store.json'
+        with open(key_store.private_key_store, encoding='utf-8') as source:
+            file.write_text('\ufeff' + source.read(), encoding='utf-8')
+        target = tmp_path / 'target'
+        target.mkdir()
+        library_cli(
+            [
+                *self.open_key_pair('Set key path'),
+                {'key_path': str(target)},
+                menu('Set key pair from string'),
+                {'private_key_store': str(file), 'password': password},
+                {'new_pwd': 'No'},
+                {'save_pwd': 'No'},
+                *self.LEAVE,
+            ]
+        )
+        assert files_in(str(target)) == ['private_key.json', 'public_key.key']
+
+    @pytest.mark.skipif(os.name != 'posix' or os.geteuid() == 0, reason='POSIX permissions')
+    def test_set_key_pair_from_unreadable_file(self, library_cli, key_store, tmp_path, capsys):
+        file = tmp_path / 'store.json'
+        file.write_text('{}', encoding='utf-8')
+        file.chmod(0)
+        library_cli(
+            [
+                *self.open_key_pair('Set key pair from string'),
+                {'private_key_store': str(file), 'password': 'x'},
+                *self.LEAVE,
+            ]
+        )
+        assert 'could not be read' in capsys.readouterr().out
 
     def test_delete_key_pair(self, library_cli, key_store_with_saved_password, key_path, capsys):
         library_cli([*self.open_key_pair('Delete key pair'), {'delete_keys': 'Yes'}, *self.LEAVE])
