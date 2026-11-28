@@ -20,6 +20,7 @@ from robot import result as result_model
 from robot.api import logger
 from robot.libraries.BuiltIn import BuiltIn
 from robot.running.context import EXECUTION_CONTEXTS
+from robot.utils import escape
 
 from CryptoLibrary.__main__ import Encrypter
 from CryptoLibrary.utils import CryptoUtility, PrivateKeyError
@@ -483,7 +484,9 @@ class CryptoLibrary:
             for var in variables:
                 if only_in is not None and var[2:-1] not in only_in:  # '${name}' -> 'name'
                     continue
-                value = self.builtin.get_variable_value(var)
+                # Not get_variable_value(): it would resolve a value that is itself a variable
+                # reference or an inline Python expression, e.g. a decrypted secret (#51).
+                value = variables[var]
                 if isinstance(value, str) and re.fullmatch(self.crypto.CIPHER_PATTERN, value):
                     if (var, value) in self._reported_undecryptable:
                         continue  # Already reported, e.g. at suite start (#23).
@@ -499,7 +502,9 @@ class CryptoLibrary:
                             f'{type(error).__name__}: {error}'
                         )
                         continue
-                    set_scope_variable(var, plain)
+                    # BuiltIn's Set ... Variable resolves the value again: escape it, so that
+                    # Robot Framework syntax in a secret is kept as it is (#51).
+                    set_scope_variable(var, escape(plain))
 
     def _log_message(self, message):
         if self.value_list:
