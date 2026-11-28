@@ -98,9 +98,13 @@ class ScriptedPrompt:
             if when is not None and not when(result):
                 continue
             value = scripted[question['name']]
+            choices = question.get('choices')
+            assert choices is None or value in choices, f'{value!r} is not one of {choices}'
             if 'filter' in question:
                 value = question['filter'](value)
             result[question['name']] = value
+        unanswered = set(scripted) - set(result)
+        assert not unanswered, f'Scripted answers for questions that were not asked: {unanswered}'
         return result
 
     def assert_done(self) -> None:
