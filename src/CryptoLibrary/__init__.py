@@ -22,6 +22,8 @@ from CryptoLibrary.utils import CryptoUtility
 
 __version__ = '0.4.2'
 
+NEVER_MATCHING_PATTERN = re.compile(r'(?!)')
+
 
 def main():
     Encrypter().main()
@@ -255,6 +257,8 @@ class CryptoLibrary:
         """
         self.ROBOT_LIBRARY_LISTENER = self
         self.value_list = []
+        self._secret_pattern_source = None
+        self._secret_pattern = NEVER_MATCHING_PATTERN
         self.crypto = CryptoUtility(key_path)
         self.original_log_level = 'INFO'
         self.disable_logging = False
@@ -264,8 +268,23 @@ class CryptoLibrary:
         self.builtin = BuiltIn()
 
     @property
-    def secret_pattern(self):
-        return re.compile('|'.join([re.escape(x) for x in self.value_list]))
+    def secret_pattern(self) -> re.Pattern:
+        """Pattern that matches every concealed value.
+
+        It is only rebuilt when ``value_list`` changed. Empty values are ignored, because
+        they would match everywhere, and longer values come first, so that a value that
+        contains a shorter one is concealed completely.
+        """
+        source = tuple(self.value_list)
+        if source != self._secret_pattern_source:
+            secrets = sorted({str(value) for value in source if str(value)}, key=len, reverse=True)
+            self._secret_pattern = (
+                re.compile('|'.join(re.escape(secret) for secret in secrets))
+                if secrets
+                else NEVER_MATCHING_PATTERN
+            )
+            self._secret_pattern_source = source
+        return self._secret_pattern
 
     def conceal_text_in_logs(self, text):
         """This keyword conceals the password, passed as input, in the logs.

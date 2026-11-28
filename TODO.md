@@ -20,14 +20,16 @@ Each bug fix starts with a failing test that reproduces it (TDD).
   `AttributeError: 'ValueError' object has no attribute 'replace'`.
 - [ ] **`CryptoClient` opens a nested main menu** – after "Set public key from string",
   `self.main_menu()` is called inside the running main menu, so "Quit" has to be chosen twice.
+- [x] **Overlapping secrets are only partly concealed** – with the secrets `abc` and `abcdef`,
+  the pattern `abc|abcdef` turned `abcdef` into `***def`. *(Found and fixed in Stage 2.)*
 - [ ] **`IndexError` hides the real error on corrupt key files** –
   `CryptoUtility._read_dict_from_json_file` and `_read_bytes_as_b64_from_file` print
   `e.args[1]`. A `json.JSONDecodeError` (and many other exceptions) only has one arg, so a
   corrupt `private_key.json` raises `IndexError` instead of a meaningful message.
-- [ ] **Empty secret breaks log masking** – if `Conceal Text In Logs` receives `''` or a decrypted
+- [x] **Empty secret breaks log masking** *(Fixed in Stage 2.)* – if `Conceal Text In Logs` receives `''` or a decrypted
   value is empty, `CryptoLibrary.secret_pattern` becomes a pattern that matches the empty string
   and `***` is inserted between every character of every log message.
-- [ ] **Log masking regex is rebuilt for every log message** – `secret_pattern` is a property that
+- [x] **Log masking regex is rebuilt for every log message** *(Fixed in Stage 2.)* – `secret_pattern` is a property that
   re-compiles the pattern on each access (performance; called per message and per FOR iteration).
 - [ ] **`key_path` documentation is wrong** – docs say a relative path is relative to
   `cryptoutility.py`; it is actually resolved against the current working directory.
