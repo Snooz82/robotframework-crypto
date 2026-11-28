@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import json
 import re
 
 from robot import result as result_model
@@ -35,6 +36,16 @@ ASSIGNMENT_MESSAGE = re.compile(r'(?P<var>[$@&]\{[\w ]+\})\s*=\s*(?P<value>.*)')
 
 def main():
     Encrypter().main()
+
+
+def _escaped_forms(secret: str) -> set[str]:
+    """The secret as it appears in logs: plain, in ``repr()`` of lists/dicts and as JSON."""
+    return {
+        secret,
+        repr(secret)[1:-1],
+        json.dumps(secret)[1:-1],
+        json.dumps(secret, ensure_ascii=False)[1:-1],
+    }
 
 
 class CryptoLibrary:
@@ -289,7 +300,11 @@ class CryptoLibrary:
         """
         source = tuple(self.value_list)
         if source != self._secret_pattern_source:
-            secrets = sorted({str(value) for value in source if str(value)}, key=len, reverse=True)
+            secrets = sorted(
+                {form for value in source for form in _escaped_forms(str(value)) if form},
+                key=len,
+                reverse=True,
+            )
             self._secret_pattern = (
                 re.compile('|'.join(re.escape(secret) for secret in secrets))
                 if secrets
