@@ -256,6 +256,13 @@ class CryptoLibrary:
     CryptoLibrary.Plugin is a SeleniumLibrary Plugin.
     When taken into usage, the ``Input Password`` Keyword can now handle decrypted cipher texts as well.
 
+    If CryptoLibrary is imported (also with an alias), the plugin uses its password and
+    ``key_path`` and the typed password is concealed in the logs. Without the import, give them
+    as plugin arguments: ``plugins=CryptoLibrary.Plugin;key_path=<path>;password=<password>``.
+    Prefer the import: plugin arguments are not concealed in the logs, a password given there
+    is visible in the import line, and SeleniumLibrary does not support ``=``, ``;`` or ``,``
+    in plugin argument values.
+
     Example:
 
     .. code :: robotframework
@@ -343,6 +350,10 @@ class CryptoLibrary:
                 f'{type(error).__name__}: {error}'
             )
 
+    def _add_secret(self, text) -> None:
+        if text not in self.value_list:
+            self.value_list.append(text)
+
     @property
     def secret_pattern(self) -> re.Pattern:
         """Pattern that matches every concealed value.
@@ -374,7 +385,7 @@ class CryptoLibrary:
         where it is concealed until robot execution ends.
         Earlier appearances will be visible in the logs!"""
         logger.info('Conceal the text in the logs.')
-        self.value_list.append(text)
+        self._add_secret(text)
 
     def get_decrypted_text(self, cipher_text: str) -> str:
         """Decrypts cipher text and returns the plain text.
@@ -388,7 +399,7 @@ class CryptoLibrary:
         """
         logger.info('Decrypting text and return value.')
         plaintext = self.crypto.decrypt_text(cipher_text)
-        self.value_list.append(plaintext)
+        self._add_secret(plaintext)
         return plaintext
 
     def suppress_logging(self, disable: bool = True):
