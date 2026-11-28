@@ -19,6 +19,7 @@ from questionary import print as qprint
 from questionary import prompt as qprompt
 
 from CryptoLibrary.utils import CryptoUtility, PrivateKeyError
+from CryptoLibrary.utils.cryptoutility import PRIVATE_DIRECTORY_MODE, check_key_path
 
 custom_style_fancy = Style(
     [
@@ -238,16 +239,15 @@ class Encrypter:
                 and not os.path.isdir(key_path)
             ):
                 try:
-                    os.mkdir(key_path)
+                    os.mkdir(key_path, PRIVATE_DIRECTORY_MODE)
                 except OSError as e:
                     print(e)
-            if not os.path.isdir(key_path):
-                print(f'key_path: "{key_path}" is not a valid directory!')
-            elif not os.access(key_path, os.W_OK | os.X_OK):
-                print(
-                    f'Permission Denied. key_path: "{key_path}" is not writeable or not executable.'
-                )
-            self.key_path = key_path
+            try:
+                check_key_path(key_path)
+            except (ValueError, PermissionError) as e:
+                print(e)
+            else:
+                self.key_path = key_path
         self.configure_key_pair()
 
     def set_key_pair_from_string(self):  # 3.1.3

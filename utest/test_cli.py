@@ -187,6 +187,18 @@ class TestLibraryCliKeyPair:
         )
         assert encrypter.key_path == str(existing)
 
+    def test_set_key_path_declined_directory_is_not_used(self, library_cli, key_path, tmp_path):
+        declined = tmp_path / 'declined'
+        encrypter = library_cli(
+            [
+                *self.open_key_pair('Set key path'),
+                {'key_path': str(declined), 'create_dir': 'No'},
+                *self.LEAVE,
+            ]
+        )
+        assert encrypter.key_path == key_path
+        assert not declined.exists()
+
     def test_set_key_path_empty_keeps_path(self, library_cli, key_path):
         encrypter = library_cli(
             [

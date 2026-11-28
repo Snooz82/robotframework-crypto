@@ -446,3 +446,10 @@ class TestFilePermissions:
 
     def test_public_key_stays_readable(self, key_store):
         assert self.mode(key_store.public_key_file) == 0o644
+
+
+@pytest.mark.parametrize(
+    'decorate', [lambda c: c + '\n', lambda c: f'  {c}  ', lambda c: c + '\r\n']
+)
+def test_decrypt_ignores_surrounding_whitespace(key_store, decorate):
+    assert key_store.decrypt_text(decorate(key_store.encrypt_text('secret'))) == 'secret'

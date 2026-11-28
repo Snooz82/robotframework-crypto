@@ -881,3 +881,39 @@ class TestVariableDecryptionRobustness:
                 No Operation
             """)
         assert run.output.count('Wrong password') <= 2
+
+
+def test_unsuppress_logging_without_suppress_keeps_log_level(robot_env):
+    run = robot_env(
+        f"""
+        *** Settings ***
+        {LIBRARY}
+
+        *** Test Cases ***
+        Unsuppress Only
+            Unsuppress Logging
+            Log    info message
+            Log    warn message    WARN
+        """,
+        loglevel='WARN',
+    )
+    assert run.rc == 0, run.console
+    messages = run.messages()
+    assert 'info message' not in messages
+    assert 'warn message' in messages
+
+
+def test_suppress_logging_twice_restores_original_level(robot_env):
+    run = robot_env(f"""
+        *** Settings ***
+        {LIBRARY}
+
+        *** Test Cases ***
+        Suppress Twice
+            Suppress Logging
+            Suppress Logging
+            Unsuppress Logging
+            Log    visible again
+        """)
+    assert run.rc == 0, run.console
+    assert 'visible again' in run.messages()
