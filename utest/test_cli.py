@@ -37,7 +37,7 @@ BACK = menu('Back')
 def library_cli(monkeypatch, scripted_prompt, key_path):
     def _run(answers):
         prompt = scripted_prompt(answers)
-        monkeypatch.setattr(library_main, 'prompt', prompt)
+        monkeypatch.setattr(library_main, 'qprompt', lambda questions, **kwargs: prompt(questions))
         monkeypatch.setattr(library_main, 'qprint', fake_qprint)
         encrypter = library_main.Encrypter()
         encrypter.key_path = key_path
@@ -445,3 +445,57 @@ class TestCryptoClient:
 
 def test_private_key_json_fixture_is_valid(private_key_json):
     assert set(json.loads(private_key_json)) == {'private_key', 'salt', 'ops', 'mem'}
+
+
+class TestCliErrorHandling:
+    def test_decrypt_invalid_cipher_text(self, library_cli, key_store_with_saved_password, capsys):
+        library_cli([menu('Decrypt'), {'cipher_text': 'crypt:abc'}, QUIT])
+        out = capsys.readouterr().out
+        assert 'Bye Bye...' in out
+        assert 'Your password is:' not in out
+
+    def test_decrypt_with_wrong_password(self, library_cli, key_store, capsys):
+        cipher = key_store.encrypt_text('plain value')
+        library_cli([menu('Decrypt'), {'cipher_text': cipher}, {'password': 'wrong'}, QUIT])
+        out = capsys.readouterr().out
+        assert 'Wrong password' in out
+        assert 'plain value' not in out
+        assert out.count('Decryption failed') == 1, 'private key was decrypted twice'
+
+    def test_decrypt_without_key_pair(self, library_cli, capsys):
+        library_cli([menu('Decrypt'), {'cipher_text': 'crypt:abc'}, {'password': 'pw'}, QUIT])
+        assert 'does not exist' in capsys.readouterr().out
+
+    def test_save_password_without_key_pair(self, library_cli, capsys):
+        library_cli(
+            [
+                menu('Open config'),
+                menu('Configure key pair'),
+                menu('Save private key password'),
+                {'password': 'pw'},
+                BACK,
+                BACK,
+                QUIT,
+            ]
+        )
+        assert 'does not exist' in capsys.readouterr().out
+
+    def test_ctrl_c_in_main_menu_quits(self, library_cli, cancel, capsys):
+        library_cli([cancel])
+        assert 'Bye Bye...' in capsys.readouterr().out
+
+    def test_ctrl_c_in_sub_menu_quits(self, library_cli, cancel, capsys):
+        library_cli([menu('Open config'), menu('Configure key pair'), cancel])
+        assert 'Bye Bye...' in capsys.readouterr().out
+
+    def test_ctrl_c_in_question_quits(self, library_cli, key_store, cancel, capsys):
+        library_cli([menu('Encrypt'), cancel])
+        assert 'Bye Bye...' in capsys.readouterr().out
+
+    def test_client_ctrl_c_quits(self, client_cli, key_store, cancel, capsys):
+        client_cli([menu('Encrypt'), cancel])
+        assert 'Bye Bye...' in capsys.readouterr().out
+
+    def test_client_ctrl_c_in_main_menu_quits(self, client_cli, cancel, capsys):
+        client_cli([cancel])
+        assert 'Bye Bye...' in capsys.readouterr().out
