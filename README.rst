@@ -124,6 +124,8 @@ Importing of CryptoLibrary
 +--------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------+
 | **variable_decryption:** | If set to ``True`` all variables that are available on Test Suite or on Test Case start,                                                                 |
 |                          | that contain a encrypted text, will be decrypted automatically.                                                                                          |
+|                          | When CryptoLibrary is imported with ``Import Library``, e.g. in a Suite Setup, the variables of the                                                      |
+|                          | current suite (or test) are decrypted during the import.                                                                                                 |
 +--------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------+
 | **key_path:**            | A path that defines where the key pair is stored physically.                                                                                             |
 |                          | Path needs to be an absolute path or relative to the current working directory.                                                                          |

@@ -19,6 +19,7 @@ from nacl.exceptions import CryptoError
 from robot import result as result_model
 from robot.api import logger
 from robot.libraries.BuiltIn import BuiltIn
+from robot.running.context import EXECUTION_CONTEXTS
 
 from CryptoLibrary.__main__ import Encrypter
 from CryptoLibrary.utils import CryptoUtility, PrivateKeyError
@@ -177,6 +178,8 @@ class CryptoLibrary:
     +--------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------+
     | **variable_decryption:** | If set to ``True`` all variables that are available on Test Suite or on Test Case start,                                                                 |
     |                          | that contain a encrypted text, will be decrypted automatically.                                                                                          |
+    |                          | When CryptoLibrary is imported with ``Import Library``, e.g. in a Suite Setup, the variables of the                                                      |
+    |                          | current suite (or test) are decrypted during the import.                                                                                                 |
     +--------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------+
     | **key_path:**            | A path that defines where the key pair is stored physically.                                                                                             |
     |                          | Path needs to be an absolute path or relative to the current working directory.                                                                          |
@@ -292,6 +295,8 @@ class CryptoLibrary:
         +--------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------+
         | **variable_decryption:** | If set to ``True`` all variables that are available on Test Suite or on Test Case start,                                                                 |
         |                          | that contain a encrypted text, will be decrypted automatically.                                                                                          |
+        |                          | When CryptoLibrary is imported with ``Import Library``, e.g. in a Suite Setup, the variables of the                                                      |
+        |                          | current suite (or test) are decrypted during the import.                                                                                                 |
         +--------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------+
         | **key_path:**            | A path that defines where the key pair is stored physically.                                                                                             |
         |                          | Path needs to be an absolute path or relative to the current working directory.                                                                          |
@@ -309,6 +314,33 @@ class CryptoLibrary:
             self.crypto.password = password
         self.variable_decryption = variable_decryption
         self.builtin = BuiltIn()
+        self._decrypt_variables_on_late_import()
+
+    def _decrypt_variables_on_late_import(self):
+        """Decrypts variables when imported with ``Import Library`` while a keyword runs (#22).
+
+        The listener decrypts in ``start_suite`` and ``start_test``. A library imported later,
+        e.g. in a Suite Setup, misses the ``start_suite`` of its suite. Variables of the
+        current suite (or test) scope are decrypted right away; arguments and other local
+        variables of the importing keyword stay local. Errors are only reported, like errors
+        of the listener, so that the import itself does not fail.
+        """
+        context = EXECUTION_CONTEXTS.current
+        if not (self.variable_decryption and context and context.steps):
+            return
+        if context.test:
+            set_scope_variable = self.builtin.set_test_variable
+            scope = getattr(context.variables, '_test', None)  # RF internal, no public API
+        else:
+            set_scope_variable = self.builtin.set_suite_variable
+            scope = getattr(context.variables, '_suite', None)
+        try:
+            self._decrypt_variable_in_scope(set_scope_variable, only_in=scope)
+        except Exception as error:
+            logger.error(
+                f'CryptoLibrary could not decrypt variables when it was imported: '
+                f'{type(error).__name__}: {error}'
+            )
 
     @property
     def secret_pattern(self) -> re.Pattern:
@@ -432,10 +464,13 @@ class CryptoLibrary:
     def _conceal(self, text: str) -> str:
         return self.secret_pattern.sub('***', text)
 
-    def _decrypt_variable_in_scope(self, set_scope_variable):
+    def _decrypt_variable_in_scope(self, set_scope_variable, only_in=None):
+        """Decrypts all visible variables, or only those that exist in ``only_in``."""
         if self.variable_decryption:
             variables = self.builtin.get_variables()
             for var in variables:
+                if only_in is not None and var[2:-1] not in only_in:  # '${name}' -> 'name'
+                    continue
                 value = self.builtin.get_variable_value(var)
                 if isinstance(value, str) and re.fullmatch(self.crypto.CIPHER_PATTERN, value):
                     try:
