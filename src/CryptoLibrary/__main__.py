@@ -176,13 +176,24 @@ class Encrypter:
             self.open_config()
 
     def generate_key_pair(self):  # 3.1.1
+        crypto = CryptoUtility(self.key_path)
+        key_pair_exists = any(
+            os.path.isfile(path) for path in (crypto.private_key_store, crypto.public_key_file)
+        )
+        key_path = os.path.abspath(crypto.key_path)
+        replace_question = f'A key pair already exists in "{key_path}". Replace it? Encrypted values can no longer be decrypted.'  # noqa: S608
+
+        def should_generate(answer):
+            return not key_pair_exists or answer['regenerate'] == 'yes'
+
         questions = [
             {
                 'type': 'list',
                 'name': 'regenerate',
-                'message': 'Do you want to regenerate the key pair?',
-                'choices': ['Yes', 'No'],
+                'message': replace_question,
+                'choices': ['No', 'Yes'],
                 'filter': lambda val: val.lower(),
+                'when': lambda answer: key_pair_exists,
             },
             {
                 'type': 'list',
@@ -190,14 +201,13 @@ class Encrypter:
                 'message': 'Do you want save password?',
                 'choices': ['Yes', 'No'],
                 'filter': lambda val: val.lower(),
-                'when': lambda answer: answer['regenerate'] == 'yes',
+                'when': should_generate,
             },
         ]
-        crypto = CryptoUtility(self.key_path)
 
         answer = prompt(questions)
 
-        if answer['regenerate'] == 'yes':
+        if should_generate(answer):
             crypto.generate_key_pair()
             print('Generating key pair...')
             crypto.password = self._set_password()
@@ -209,9 +219,7 @@ class Encrypter:
             print(crypto.export_public_key_to_file())
             print('Key pair successfully generated!\n')
             self._show_public_key()
-            self.configure_key_pair()
-        else:
-            self.configure_key_pair()
+        self.configure_key_pair()
 
     def set_key_path(self):  # 3.1.2
         questions = [

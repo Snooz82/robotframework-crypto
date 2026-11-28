@@ -109,7 +109,7 @@ class TestLibraryCliKeyPair:
         library_cli(
             [
                 *self.open_key_pair('Generate key pair'),
-                {'regenerate': 'Yes', 'save_pwd': 'No'},
+                {'save_pwd': 'No'},
                 {'password1': password, 'password2': password},
                 *self.LEAVE,
             ]
@@ -126,7 +126,7 @@ class TestLibraryCliKeyPair:
         library_cli(
             [
                 *self.open_key_pair('Generate key pair'),
-                {'regenerate': 'Yes', 'save_pwd': 'Yes'},
+                {'save_pwd': 'Yes'},
                 {'password1': password, 'password2': password},
                 *self.LEAVE,
             ]
@@ -148,15 +148,30 @@ class TestLibraryCliKeyPair:
         crypto.import_private_key_from_file()
         assert bytes(crypto.private_key) != bytes(key_store.private_key)
 
-    def test_generate_key_pair_declined(self, library_cli, key_path):
+    def test_replacing_existing_key_pair_declined(self, library_cli, key_store, password):
         library_cli([*self.open_key_pair('Generate key pair'), {'regenerate': 'No'}, *self.LEAVE])
-        assert files_in(key_path) == []
+        crypto = CryptoUtility(key_store.key_path, password=password)
+        crypto.import_private_key_from_file()
+        assert bytes(crypto.private_key) == bytes(key_store.private_key)
+
+    def test_generate_without_key_pair_does_not_ask_to_replace(
+        self, library_cli, key_path, password
+    ):
+        library_cli(
+            [
+                *self.open_key_pair('Generate key pair'),
+                {'save_pwd': 'No'},
+                {'password1': password, 'password2': password},
+                *self.LEAVE,
+            ]
+        )
+        assert files_in(key_path) == ['private_key.json', 'public_key.key']
 
     def test_password_must_match_and_not_be_empty(self, library_cli, password, capsys):
         library_cli(
             [
                 *self.open_key_pair('Generate key pair'),
-                {'regenerate': 'Yes', 'save_pwd': 'No'},
+                {'save_pwd': 'No'},
                 {'password1': password, 'password2': 'different'},
                 {'password1': '', 'password2': ''},
                 {'password1': password, 'password2': password},

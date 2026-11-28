@@ -80,7 +80,7 @@ Each bug fix starts with a failing test that reproduces it (TDD).
 Open bugs with a fix plan (details in the triage comment on each issue):
 
 - [x] #14 SeleniumLibrary plugin ignores password and `key_path` of the CryptoLibrary import.
-- [ ] #15 CLI asks "regenerate?" without an existing key pair and silently replaces one.
+- [x] #15 CLI asks "regenerate?" without an existing key pair and silently replaces one.
 - [x] #22 `variable_decryption` when imported with `Import Library` in Suite Setup.
 - [x] #23 remaining: the "could not be decrypted" warning is shown twice (suite + test start).
 - [ ] #29 CLI "Set key pair from string" should also accept the path of `private_key.json`.
