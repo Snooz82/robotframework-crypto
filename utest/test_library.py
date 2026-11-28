@@ -52,6 +52,10 @@ class RobotRun:
             collect(test)
         return messages
 
+    def test_message(self) -> str:
+        """Status message of the first (usually only) test."""
+        return next(iter(self.result.suite.all_tests)).message
+
     def test_status(self, name: str) -> str:
         return next(t for t in self.result.suite.all_tests if t.name == name).status
 
@@ -436,7 +440,7 @@ class TestFailureMessagesAreMasked:
             """)
         assert run.rc == 1
         run.assert_no_leak()
-        assert next(iter(run.result.suite.all_tests)).message == '*** != other'
+        assert run.test_message() == '*** != other'
 
     def test_fail_message(self, robot_env):
         run = robot_env(f"""
@@ -450,7 +454,7 @@ class TestFailureMessagesAreMasked:
             """)
         assert run.rc == 1
         run.assert_no_leak()
-        assert next(iter(run.result.suite.all_tests)).message == 'message with *** inside'
+        assert run.test_message() == 'message with *** inside'
 
     def test_failure_in_user_keyword_and_teardown(self, robot_env):
         run = robot_env(f"""
@@ -609,7 +613,7 @@ class TestErrorMessagesInRobot:
                 Get Decrypted Text    ${CIPHER}
             """)
         assert run.rc == 1
-        message = next(iter(run.result.suite.all_tests)).message
+        message = run.test_message()
         assert message.startswith('WrongPasswordError: ')
         assert 'Wrong password' in message
 
@@ -634,7 +638,7 @@ class TestErrorMessagesInRobot:
                 Get Decrypted Text    ${{CIPHER}}
             """)
         assert run.rc == 1
-        message = next(iter(run.result.suite.all_tests)).message
+        message = run.test_message()
         assert 'does not exist' in message
         assert 'key_path' in message
 
