@@ -9,14 +9,20 @@ texts exist before any keyword runs.
 from pathlib import Path
 
 from robot.running.context import EXECUTION_CONTEXTS
-from TestKeyStore import CANARY_MARKER, PASSWORD, create_key_store, encrypt_new_secret
+from TestKeyStore import (
+    CANARY_MARKER,
+    PASSWORD,
+    create_key_store,
+    encrypt_new_secret,
+    key_path_for,
+)
 
 # Robot Framework syntax in a secret must reach keywords unchanged, never be resolved (#51).
 ROBOT_SYNTAX = 'a=b ${NOT_A_VARIABLE} @{x} &{y} %{HOME} \\n back\\slash # comment'
 
 
 def get_variables(output_dir: str, name: str = 'variable_file_keys', prefix: str = '') -> dict:
-    key_path = Path(output_dir) / name
+    key_path = key_path_for(output_dir, name)
     marker = (Path(output_dir) / f'{name}_expression_was_evaluated').as_posix()
     # Imported by a tool (e.g. an IDE language server) instead of a test run: do not create
     # key stores wherever its ${OUTPUT_DIR} points to.

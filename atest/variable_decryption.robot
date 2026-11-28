@@ -1,8 +1,9 @@
 *** Settings ***
 Documentation       ``variable_decryption=True`` decrypts all ``crypt:`` variables automatically.
 
+Variables           resources/KeyPath.py    ${OUTPUT_DIR}
 Library             resources/TestKeyStore.py
-Library             CryptoLibrary    variable_decryption=True    key_path=${OUTPUT_DIR}/keys
+Library             CryptoLibrary    variable_decryption=True    key_path=${KEY_PATH}
 
 Suite Setup         Prepare Secrets
 

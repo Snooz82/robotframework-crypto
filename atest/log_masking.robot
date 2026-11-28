@@ -1,8 +1,9 @@
 *** Settings ***
 Documentation       Decrypted values must never show up in the logs.
 
+Variables           resources/KeyPath.py    ${OUTPUT_DIR}
 Library             resources/TestKeyStore.py
-Library             CryptoLibrary    acceptance-test-password    key_path=${OUTPUT_DIR}/keys
+Library             CryptoLibrary    acceptance-test-password    key_path=${KEY_PATH}
 Library             Collections
 
 Suite Setup         Prepare Secrets

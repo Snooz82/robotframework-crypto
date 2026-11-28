@@ -6,16 +6,30 @@ keyword arguments in the logs. Every plain text contains ``CANARY_MARKER``;
 """
 
 import secrets
+import tempfile
 from pathlib import Path
 
 from nacl import pwhash
 from robot.api.deco import keyword, library
 from robot.libraries.BuiltIn import BuiltIn
+from robot.running.context import EXECUTION_CONTEXTS
 
 from CryptoLibrary.utils import CryptoUtility
 
 CANARY_MARKER = 'LeakCanary'
 PASSWORD = 'acceptance-test-password'
+
+
+def key_path_for(output_dir: str, name: str) -> Path:
+    """``<output_dir>/<name>`` in a test run, else an existing temporary directory.
+
+    Tools such as an IDE language server import variable files and libraries without running
+    the tests, with ``${OUTPUT_DIR}`` pointing to the project root. CryptoLibrary creates its
+    ``key_path`` on import, so a real path would leave empty key directories there.
+    """
+    if EXECUTION_CONTEXTS.current is None:
+        return Path(tempfile.gettempdir())
+    return Path(output_dir) / name
 
 
 def create_key_store(key_path: Path, save_password: bool = False) -> CryptoUtility:
