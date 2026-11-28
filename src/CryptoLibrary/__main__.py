@@ -190,7 +190,7 @@ class Encrypter:
             crypto.generate_key_pair()
             print('Generating key pair...')
             crypto.password = self._set_password()
-            if answer['save_pwd'] == 'yes':
+            if answer['save_pwd'] == 'yes':  # noqa: S105
                 print(crypto.export_password_hash_to_file())
             else:
                 crypto.delete_password_hash_file()
@@ -235,8 +235,7 @@ class Encrypter:
                 print(f'key_path: "{key_path}" is not a valid directory!')
             elif not os.access(key_path, os.W_OK | os.X_OK):
                 print(
-                    f'Permission Denied.'
-                    f'key_path: "{key_path}" is not writeable or not executable.'
+                    f'Permission Denied.key_path: "{key_path}" is not writeable or not executable.'
                 )
             self.key_path = key_path
         self.configure_key_pair()
@@ -286,11 +285,11 @@ class Encrypter:
                     self.configure_key_pair()
 
                 answer = prompt(new_password)
-                if answer['new_pwd'] == 'yes':
+                if answer['new_pwd'] == 'yes':  # noqa: S105
                     crypto.password = self._set_password()
 
                 answer = prompt(save_password)
-                if answer['save_pwd'] == 'yes':
+                if answer['save_pwd'] == 'yes':  # noqa: S105
                     crypto.export_password_hash_to_file()
                 else:
                     crypto.delete_password_hash_file()
@@ -351,7 +350,7 @@ class Encrypter:
             }
         ]
         answer = prompt(delete_password)
-        if answer['delete_pwd'] == 'yes':
+        if answer['delete_pwd'] == 'yes':  # noqa: S105
             crypto = CryptoUtility(self.key_path)
             if crypto.delete_password_hash_file():
                 print('Successfully deleted!')

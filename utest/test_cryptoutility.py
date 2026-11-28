@@ -1,0 +1,250 @@
+import json
+import os
+from pathlib import Path
+
+import pytest
+from nacl import exceptions
+from nacl.encoding import Base64Encoder
+from nacl.public import PrivateKey
+
+import CryptoLibrary
+from CryptoLibrary.utils import CryptoUtility
+
+
+class TestKeyPath:
+    def test_default_key_path_is_keys_folder_next_to_package(self, monkeypatch):
+        created = []
+
+        def fake_mkdir(path, *args, **kwargs):
+            created.append(path)
+
+        monkeypatch.setattr(os.path, 'isdir', lambda path: True)
+        monkeypatch.setattr(os, 'access', lambda path, mode: True)
+        monkeypatch.setattr(os, 'mkdir', fake_mkdir)
+        crypto = CryptoUtility()
+        package_dir = Path(CryptoLibrary.__file__).parent
+        assert Path(crypto.key_path).resolve() == (package_dir / 'keys').resolve()
+        assert created == []
+
+    def test_existing_directory_is_used(self, key_path):
+        crypto = CryptoUtility(key_path)
+        assert crypto.key_path == key_path
+        assert crypto.private_key_store == os.path.join(key_path, 'private_key.json')
+        assert crypto.public_key_file == os.path.join(key_path, 'public_key.key')
+        assert crypto.password_hash_file == os.path.join(key_path, 'password_hash.json')
+
+    def test_missing_directory_is_created(self, tmp_path):
+        path = tmp_path / 'new_keys'
+        CryptoUtility(str(path))
+        assert path.is_dir()
+
+    def test_relative_key_path_is_resolved_against_cwd(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        CryptoUtility('relative_keys')
+        assert (tmp_path / 'relative_keys').is_dir()
+
+    def test_uncreatable_directory_raises_value_error(self, tmp_path):
+        blocker = tmp_path / 'file'
+        blocker.write_text('not a directory')
+        with pytest.raises(ValueError, match='is not a valid directory'):
+            CryptoUtility(str(blocker / 'keys'))
+
+    def test_not_writeable_directory_raises_permission_error(self, key_path, monkeypatch):
+        monkeypatch.setattr(os, 'access', lambda path, mode: False)
+        with pytest.raises(PermissionError, match='is not writeable or not executable'):
+            CryptoUtility(key_path)
+
+    def test_key_path_getter_validates_directory_still_exists(self, tmp_path):
+        path = tmp_path / 'keys'
+        crypto = CryptoUtility(str(path))
+        path.rmdir()
+        with pytest.raises(ValueError, match='is not a valid directory'):
+            _ = crypto.key_path
+
+
+class TestPassword:
+    def test_password_is_stored_as_base64_sha512_hash(self, make_crypto, password):
+        crypto = make_crypto(password)
+        decoded = Base64Encoder.decode(crypto.password)
+        assert len(decoded) == 64
+        assert password not in crypto.password
+
+    def test_same_password_gives_same_hash(self, make_crypto, password):
+        assert make_crypto(password).password == make_crypto(password).password
+
+    def test_different_password_gives_different_hash(self, make_crypto, password):
+        assert make_crypto(password).password != make_crypto(password + '!').password
+
+    @pytest.mark.parametrize('empty', [None, ''])
+    def test_empty_password_is_ignored(self, make_crypto, empty):
+        crypto = make_crypto(empty)
+        assert crypto.password is None
+
+    def test_password_is_loaded_from_saved_hash(self, key_store_with_saved_password, make_crypto):
+        assert make_crypto().password == key_store_with_saved_password.password
+
+    def test_export_password_hash_writes_json(self, make_crypto, password):
+        crypto = make_crypto(password)
+        path = crypto.export_password_hash_to_file()
+        with open(path, encoding='utf-8') as file:
+            assert json.load(file) == {'password_hash': crypto.password}
+
+    def test_export_password_hash_without_password_raises(self, make_crypto):
+        with pytest.raises(ValueError, match='No password hash found'):
+            make_crypto().export_password_hash_to_file()
+
+    def test_delete_password_hash_file(self, key_store_with_saved_password):
+        crypto = key_store_with_saved_password
+        assert crypto.delete_password_hash_file() is True
+        assert not os.path.exists(crypto.password_hash_file)
+        assert crypto.delete_password_hash_file() is False
+
+
+class TestKeyPair:
+    def test_generate_key_pair(self, make_crypto):
+        crypto = make_crypto()
+        crypto.generate_key_pair()
+        assert isinstance(crypto.private_key, PrivateKey)
+        assert crypto.public_key == crypto.private_key.public_key
+
+    def test_export_private_key_store_format(self, key_store):
+        with open(key_store.private_key_store, encoding='utf-8') as file:
+            store = json.load(file)
+        assert set(store) == {'private_key', 'salt', 'ops', 'mem'}
+        assert store['ops'] == key_store.ops
+        assert store['mem'] == key_store.mem
+        raw_key = bytes(key_store.private_key)
+        assert raw_key not in Base64Encoder.decode(store['private_key'])
+
+    def test_export_private_key_without_key_raises(self, make_crypto, password):
+        with pytest.raises(AttributeError, match='No private key found to export'):
+            make_crypto(password).export_private_key_to_file()
+
+    def test_import_private_key_with_correct_password(self, key_store, make_crypto, password):
+        crypto = make_crypto(password)
+        assert crypto.import_private_key_from_file() is True
+        assert bytes(crypto.private_key) == bytes(key_store.private_key)
+        assert bytes(crypto.public_key) == bytes(key_store.public_key)
+
+    def test_import_private_key_with_saved_password(
+        self, key_store_with_saved_password, make_crypto
+    ):
+        crypto = make_crypto()
+        assert crypto.import_private_key_from_file() is True
+        assert bytes(crypto.private_key) == bytes(key_store_with_saved_password.private_key)
+
+    def test_import_private_key_with_wrong_password(self, key_store, make_crypto, password):
+        crypto = make_crypto(password + 'wrong')
+        assert not crypto.import_private_key_from_file()
+        assert crypto.private_key is None
+
+    def test_import_private_key_without_password_raises(self, key_store, make_crypto):
+        with pytest.raises(AttributeError, match='No password found'):
+            make_crypto().import_private_key_from_file()
+
+    def test_set_private_key_from_json_string(
+        self, private_key_json, key_store, tmp_path, password
+    ):
+        other = CryptoUtility(str(tmp_path / 'other'))
+        other.password = password
+        assert other.set_private_key(private_key_json) is True
+        assert bytes(other.private_key) == bytes(key_store.private_key)
+
+    def test_reexport_with_new_password(self, private_key_json, key_store, tmp_path, password):
+        other = CryptoUtility(str(tmp_path / 'other'))
+        other.password = password
+        other.set_private_key(private_key_json)
+        other.password = 'another password'
+        other.export_private_key_to_file()
+        again = CryptoUtility(str(tmp_path / 'other'))
+        again.password = 'another password'
+        assert again.import_private_key_from_file() is True
+        assert bytes(again.private_key) == bytes(key_store.private_key)
+
+    def test_delete_key_store_removes_all_files(self, key_store_with_saved_password):
+        crypto = key_store_with_saved_password
+        assert crypto.delete_key_store() is True
+        for file in (crypto.private_key_store, crypto.public_key_file, crypto.password_hash_file):
+            assert not os.path.exists(file)
+
+    def test_delete_key_store_without_files(self, make_crypto):
+        assert make_crypto().delete_key_store() is True
+
+
+class TestPublicKey:
+    def test_export_and_import_public_key(self, key_store, make_crypto):
+        b64 = make_crypto().import_public_key_from_file()
+        assert Base64Encoder.decode(b64) == bytes(key_store.public_key)
+
+    def test_import_missing_public_key_returns_none(self, make_crypto, capsys):
+        assert make_crypto().import_public_key_from_file() is None
+        assert 'Opening file' in capsys.readouterr().out
+
+    def test_export_public_key_without_key_raises(self, make_crypto):
+        with pytest.raises(ValueError, match='No public key found to export'):
+            make_crypto().export_public_key_to_file()
+
+    def test_set_public_key_from_base64(self, key_store, make_crypto):
+        b64 = Base64Encoder.encode(bytes(key_store.public_key)).decode()
+        crypto = make_crypto()
+        crypto.set_public_key(b64)
+        assert bytes(crypto.public_key) == bytes(key_store.public_key)
+
+    def test_set_invalid_public_key_raises(self, make_crypto):
+        with pytest.raises(exceptions.ValueError):
+            make_crypto().set_public_key(Base64Encoder.encode(b'too short').decode())
+
+    def test_delete_public_key_file(self, key_store):
+        assert key_store.delete_public_key_file() is True
+        assert not os.path.exists(key_store.public_key_file)
+        assert key_store.delete_public_key_file() is False
+
+
+class TestEncryptDecrypt:
+    @pytest.mark.parametrize(
+        'plain',
+        ['secret', '', 'äöü ß € 🔑', 'x' * 10_000, ' leading and trailing ', 'line1\nline2'],
+    )
+    def test_roundtrip(self, key_store, make_crypto, password, plain):
+        cipher = make_crypto().encrypt_text(plain)
+        assert cipher.startswith('crypt:')
+        assert plain not in cipher[len('crypt:') :] or plain == ''
+        assert make_crypto(password).decrypt_text(cipher) == plain
+
+    def test_encryption_is_randomized(self, key_store):
+        assert key_store.encrypt_text('same') != key_store.encrypt_text('same')
+
+    def test_decrypt_without_prefix(self, key_store, make_crypto, password):
+        cipher = key_store.encrypt_text('secret')
+        assert make_crypto(password).decrypt_text(cipher[len('crypt:') :]) == 'secret'
+
+    def test_encrypt_loads_public_key_from_file(self, key_store, make_crypto):
+        crypto = make_crypto()
+        assert crypto.public_key is None
+        assert key_store.decrypt_text(crypto.encrypt_text('secret')) == 'secret'
+
+    def test_encrypt_without_public_key_raises(self, make_crypto):
+        with pytest.raises(AttributeError, match='No public key known'):
+            make_crypto().encrypt_text('secret')
+
+    def test_decrypt_with_wrong_password_raises(self, key_store, make_crypto, password):
+        cipher = key_store.encrypt_text('secret')
+        with pytest.raises(AttributeError, match='No private key known'):
+            make_crypto(password + 'wrong').decrypt_text(cipher)
+
+    def test_decrypt_with_other_key_raises(self, key_store, tmp_path, password):
+        cipher = key_store.encrypt_text('secret')
+        other = CryptoUtility(str(tmp_path / 'other'))
+        other.password = password
+        other.generate_key_pair()
+        with pytest.raises(exceptions.CryptoError):
+            other.decrypt_text(cipher)
+
+    def test_decrypt_tampered_cipher_raises(self, key_store):
+        raw = bytearray(Base64Encoder.decode(key_store.encrypt_text('secret')[len('crypt:') :]))
+        raw[-1] ^= 0xFF
+        with pytest.raises(exceptions.CryptoError):
+            key_store.decrypt_text('crypt:' + Base64Encoder.encode(bytes(raw)).decode())
+
+    def test_cipher_pattern(self):
+        assert CryptoUtility.CIPHER_PATTERN == '^crypt:(.*)'

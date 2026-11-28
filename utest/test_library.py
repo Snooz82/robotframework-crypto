@@ -1,0 +1,433 @@
+"""Tests for the CryptoLibrary keywords and its log masking listener.
+
+The tests execute real Robot Framework suites in-process and search the complete
+``output.xml`` for the plain text. That is the strongest leak check we can do, because
+the log and report are generated from that file.
+"""
+
+from __future__ import annotations
+
+import inspect
+import io
+import textwrap
+from dataclasses import dataclass
+from pathlib import Path
+
+import pytest
+import robot
+from robot.api import ExecutionResult
+from robot.version import VERSION as RF_VERSION
+
+SECRET = 'Pl41n-S3cr3t-Value'
+OTHER_SECRET = 'An0ther-H1dden-Value'
+RF_MAJOR = int(RF_VERSION.split('.')[0])
+
+
+def _all_tests(suite):
+    """``TestSuite.all_tests`` only exists since RF 6.1."""
+    yield from suite.tests
+    for child in suite.suites:
+        yield from _all_tests(child)
+
+
+@dataclass
+class RobotRun:
+    rc: int
+    output: str
+    console: str
+    result: object
+
+    def assert_no_leak(self, *secrets: str) -> None:
+        for secret in secrets or (SECRET,):
+            assert secret not in self.output, f'{secret!r} leaked into output.xml'
+
+    def messages(self) -> list[str]:
+        messages: list[str] = []
+
+        def collect(item) -> None:
+            for child in getattr(item, 'body', ()):
+                if getattr(child, 'type', None) == 'MESSAGE':
+                    messages.append(child.message)
+                else:
+                    collect(child)
+            for name in ('setup', 'teardown'):
+                fixture = getattr(item, name, None)
+                if fixture:
+                    collect(fixture)
+
+        for test in _all_tests(self.result.suite):
+            collect(test)
+        return messages
+
+    def test_status(self, name: str) -> str:
+        return next(t for t in _all_tests(self.result.suite) if t.name == name).status
+
+
+@pytest.fixture
+def robot_env(key_store, key_path, password, tmp_path):
+    """Returns a runner for suite source text with access to an encrypted ``${CIPHER}``."""
+    variables = {
+        'KEY_PATH': key_path,
+        'PASSWORD': password,
+        'CIPHER': key_store.encrypt_text(SECRET),
+        'OTHER_CIPHER': key_store.encrypt_text(OTHER_SECRET),
+    }
+
+    def run(source: str, loglevel: str = 'INFO', **options) -> RobotRun:
+        suite = tmp_path / 'suite.robot'
+        suite.write_text(textwrap.dedent(source), encoding='utf-8')
+        output = tmp_path / 'output.xml'
+        stdout = io.StringIO()
+        rc = robot.run(
+            str(suite),
+            output=str(output),
+            log='NONE',
+            report='NONE',
+            loglevel=loglevel,
+            variable=[f'{name}:{value}' for name, value in variables.items()],
+            stdout=stdout,
+            stderr=stdout,
+            **options,
+        )
+        return RobotRun(
+            rc=rc,
+            output=output.read_text(encoding='utf-8'),
+            console=stdout.getvalue(),
+            result=ExecutionResult(str(output)),
+        )
+
+    return run
+
+
+LIBRARY = 'Library    CryptoLibrary    ${PASSWORD}    key_path=${KEY_PATH}'
+
+
+def test_get_decrypted_text_returns_plain_text(robot_env):
+    run = robot_env(f"""
+        *** Settings ***
+        {LIBRARY}
+
+        *** Test Cases ***
+        Decrypt
+            ${{plain}}    Get Decrypted Text    ${{CIPHER}}
+            Should Be Equal    ${{plain}}    {SECRET[:5]}${{EMPTY}}{SECRET[5:]}
+        """)
+    assert run.rc == 0, run.console
+    run.assert_no_leak()
+
+
+@pytest.mark.parametrize('loglevel', ['INFO', 'DEBUG', 'TRACE'])
+def test_decrypted_values_are_masked_in_logs(robot_env, loglevel):
+    run = robot_env(
+        f"""
+        *** Settings ***
+        {LIBRARY}
+        Library    Collections
+
+        *** Test Cases ***
+        Mask Everything
+            ${{plain}}    Get Decrypted Text    ${{CIPHER}}
+            ${{copy}}    Set Variable    ${{plain}}
+            Log    before ${{plain}} after
+            Log Many    ${{plain}}    ${{copy}}
+            @{{list}}    Create List    ${{plain}}    public
+            &{{dict}}    Create Dictionary    key=${{plain}}
+            Log    ${{list}}
+            Log    ${{dict}}
+            ${{upper}}    Evaluate    $plain + '-suffix'
+            Set Test Variable    ${{TEST_SECRET}}    ${{plain}}
+            Log Variables
+        """,
+        loglevel=loglevel,
+    )
+    assert run.rc == 0, run.console
+    run.assert_no_leak()
+    messages = run.messages()
+    assert 'before *** after' in messages
+    assert '${plain} = "***"' in messages
+    assert '${copy} = "***"' in messages
+    assert '@{list} = "***"' in messages
+    assert '&{dict} = "***"' in messages
+
+
+def test_unrelated_messages_are_not_changed(robot_env):
+    run = robot_env(f"""
+        *** Settings ***
+        {LIBRARY}
+
+        *** Test Cases ***
+        Public
+            ${{plain}}    Get Decrypted Text    ${{CIPHER}}
+            ${{public}}    Set Variable    nothing to hide
+            Log    nothing to hide here
+        """)
+    assert run.rc == 0, run.console
+    messages = run.messages()
+    assert '${public} = nothing to hide' in messages
+    assert 'nothing to hide here' in messages
+
+
+def test_masking_is_global_across_tests_and_suites(robot_env):
+    run = robot_env(f"""
+        *** Settings ***
+        {LIBRARY}
+
+        *** Test Cases ***
+        Decrypt
+            ${{plain}}    Get Decrypted Text    ${{CIPHER}}
+            Set Suite Variable    ${{SUITE_SECRET}}    ${{plain}}
+
+        Use Later
+            Log    later: ${{SUITE_SECRET}}
+        """)
+    assert run.rc == 0, run.console
+    run.assert_no_leak()
+    assert 'later: ***' in run.messages()
+
+
+def test_multiple_secrets_are_masked(robot_env):
+    run = robot_env(f"""
+        *** Settings ***
+        {LIBRARY}
+
+        *** Test Cases ***
+        Two Secrets
+            ${{one}}    Get Decrypted Text    ${{CIPHER}}
+            ${{two}}    Get Decrypted Text    ${{OTHER_CIPHER}}
+            Log    ${{one}} and ${{two}}
+        """)
+    assert run.rc == 0, run.console
+    run.assert_no_leak(SECRET, OTHER_SECRET)
+    assert '*** and ***' in run.messages()
+
+
+def test_secret_with_regex_characters_is_masked(robot_env, key_store):
+    tricky = 'a.b*c+(d)[e]$^|\\'
+    run = robot_env(f"""
+        *** Settings ***
+        {LIBRARY}
+
+        *** Test Cases ***
+        Regex
+            ${{plain}}    Get Decrypted Text    {key_store.encrypt_text(tricky)}
+            Log    x${{plain}}x
+            Log    a-b-c
+        """)
+    assert run.rc == 0, run.console
+    assert 'x***x' in run.messages()
+    assert 'a-b-c' in run.messages()
+
+
+@pytest.mark.xfail(
+    RF_MAJOR < 7,
+    reason='FOR iteration variables are only masked with the RF 7 start_for_iteration listener',
+    strict=True,
+)
+def test_for_loop_variables_are_masked(robot_env):
+    run = robot_env(f"""
+        *** Settings ***
+        {LIBRARY}
+
+        *** Test Cases ***
+        Loops
+            ${{plain}}    Get Decrypted Text    ${{CIPHER}}
+            @{{list}}    Create List    ${{plain}}    public
+            FOR    ${{item}}    IN    @{{list}}
+                Log    ${{item}}
+            END
+            FOR    ${{a}}    ${{b}}    IN ZIP    ${{list}}    ${{list}}
+                Should Be Equal    ${{a}}    ${{b}}
+            END
+            FOR    ${{index}}    ${{item}}    IN ENUMERATE    @{{list}}
+                Log    ${{index}}
+            END
+        """)
+    assert run.rc == 0, run.console
+    run.assert_no_leak()
+
+
+def test_conceal_text_in_logs(robot_env):
+    run = robot_env(f"""
+        *** Settings ***
+        {LIBRARY}
+
+        *** Test Cases ***
+        Conceal
+            Conceal Text In Logs    {SECRET}
+            Log    value: {SECRET}
+            ${{assigned}}    Set Variable    {SECRET}
+        """)
+    assert run.rc == 0, run.console
+    messages = run.messages()
+    assert 'value: ***' in messages
+    assert '${assigned} = "***"' in messages
+
+
+def test_conceal_text_in_logs_does_not_hide_earlier_messages(robot_env):
+    run = robot_env(f"""
+        *** Settings ***
+        {LIBRARY}
+
+        *** Test Cases ***
+        Conceal Late
+            Log    early: {SECRET}
+            Conceal Text In Logs    {SECRET}
+            Log    late: {SECRET}
+        """)
+    messages = run.messages()
+    assert f'early: {SECRET}' in messages
+    assert 'late: ***' in messages
+
+
+def test_suppress_and_unsuppress_logging(robot_env):
+    run = robot_env(f"""
+        *** Settings ***
+        {LIBRARY}
+
+        *** Test Cases ***
+        Suppress
+            Suppress Logging
+            Log    hidden message
+            Unsuppress Logging
+            Log    visible again
+        """)
+    assert run.rc == 0, run.console
+    messages = run.messages()
+    assert 'hidden message' not in messages
+    assert 'visible again' in messages
+
+
+def test_unsuppress_logging_restores_previous_log_level(robot_env):
+    run = robot_env(
+        f"""
+        *** Settings ***
+        {LIBRARY}
+
+        *** Test Cases ***
+        Restore Level
+            Suppress Logging
+            Unsuppress Logging
+            Log    debug message    DEBUG
+        """,
+        loglevel='DEBUG',
+    )
+    assert run.rc == 0, run.console
+    assert 'debug message' in run.messages()
+
+
+def test_variable_decryption_decrypts_suite_and_test_variables(robot_env):
+    run = robot_env(
+        """
+        *** Settings ***
+        Library    CryptoLibrary    ${PASSWORD}    variable_decryption=True    key_path=${KEY_PATH}
+
+        *** Variables ***
+        ${PUBLIC}    not encrypted
+
+        *** Test Cases ***
+        Auto Decrypt
+            Should Not Start With    ${CIPHER}    crypt:
+            Should Be Equal    ${PUBLIC}    not encrypted
+            Log    auto: ${CIPHER}
+        """
+    )
+    assert run.rc == 0, run.console
+    run.assert_no_leak()
+    assert 'auto: ***' in run.messages()
+
+
+def test_variable_decryption_is_disabled_by_default(robot_env):
+    run = robot_env(f"""
+        *** Settings ***
+        {LIBRARY}
+
+        *** Test Cases ***
+        No Auto Decrypt
+            Should Start With    ${{CIPHER}}    crypt:
+        """)
+    assert run.rc == 0, run.console
+
+
+def test_decrypting_with_wrong_password_fails(robot_env):
+    run = robot_env("""
+        *** Settings ***
+        Library    CryptoLibrary    wrong-password    key_path=${KEY_PATH}
+
+        *** Test Cases ***
+        Wrong Password
+            Get Decrypted Text    ${CIPHER}
+        """)
+    assert run.rc == 1
+    assert run.test_status('Wrong Password') == 'FAIL'
+    run.assert_no_leak()
+
+
+def test_library_uses_saved_password_hash(robot_env, key_store_with_saved_password):
+    run = robot_env("""
+        *** Settings ***
+        Library    CryptoLibrary    key_path=${KEY_PATH}
+
+        *** Test Cases ***
+        Saved Password
+            ${plain}    Get Decrypted Text    ${CIPHER}
+            Should Not Be Empty    ${plain}
+        """)
+    assert run.rc == 0, run.console
+
+
+def test_library_metadata():
+    from CryptoLibrary import CryptoLibrary, __version__
+
+    assert CryptoLibrary.ROBOT_LIBRARY_SCOPE == 'GLOBAL'
+    assert __version__ == CryptoLibrary.ROBOT_LIBRARY_VERSION
+    assert CryptoLibrary.ROBOT_LISTENER_API_VERSION == 3
+
+
+def test_libdoc_generation(tmp_path):
+    from robot.libdoc import libdoc
+
+    output = tmp_path / 'CryptoLibrary.json'
+    libdoc('CryptoLibrary', str(output), format='JSON')
+    content = output.read_text(encoding='utf-8')
+    for keyword in (
+        'Get Decrypted Text',
+        'Conceal Text In Logs',
+        'Suppress Logging',
+        'Unsuppress Logging',
+    ):
+        assert keyword in content
+
+
+def test_keywords_are_exposed_without_listener_methods(key_path):
+    from CryptoLibrary import CryptoLibrary
+
+    library = CryptoLibrary(key_path=key_path)
+    public = {name for name in dir(library) if not name.startswith('_')}
+    assert {
+        'conceal_text_in_logs',
+        'get_decrypted_text',
+        'suppress_logging',
+        'unsuppress_logging',
+    } <= public
+    assert library.ROBOT_LIBRARY_LISTENER is library
+
+
+def test_main_starts_encrypter(monkeypatch):
+    import CryptoLibrary
+
+    called = []
+    monkeypatch.setattr(CryptoLibrary.Encrypter, 'main', lambda self: called.append(True))
+    CryptoLibrary.main()
+    assert called == [True]
+
+
+def test_readme_matches_library_docstring():
+    """README.rst is generated from the library docstring and must not drift apart."""
+    from CryptoLibrary import CryptoLibrary
+
+    readme = Path(__file__).parents[1] / 'README.rst'
+    if not readme.exists():
+        pytest.skip('README.rst is not available (installed package)')
+    expected = inspect.cleandoc(CryptoLibrary.__doc__)
+    expected = expected.replace('\\', '\\\\').replace('\\\\*', '\\*')
+    assert readme.read_text(encoding='utf-8').strip() == expected.strip()

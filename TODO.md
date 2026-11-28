@@ -1,0 +1,65 @@
+# TODO
+
+Known issues found while reviewing the code base (2026-11-28).
+Each bug fix starts with a failing test that reproduces it (TDD).
+
+## Bugs
+
+- [x] **Readme file name case mismatch** – `setup.py` opened `README.rst`, but the file was
+  `Readme.rst`. Building on a case-sensitive file system (Linux, CI) failed.
+  *(Fixed in Stage 1: `setup.py` removed, file renamed to `README.rst`.)*
+- [ ] **Secrets leak through failure messages** – the status message of a failing keyword or
+  test (`<status>` in `output.xml`) is not masked. `Should Be Equal    ${secret}    other`
+  or `Fail    msg ${secret}` writes the plain text to `output.xml`, log and report.
+  (Found in Stage 1 while writing log masking tests.)
+- [ ] **FOR loop variables leak on RF 6** – masking of FOR iteration variables relies on the
+  `start_for_iteration` listener method that only exists since RF 7. On RF 6 the loop values
+  are written to `output.xml` in plain text. Covered by an `xfail` test on RF 6.
+- [ ] **`CryptoClient` crashes on an invalid public key** – `set_public_key_from_string` calls
+  `questionary.print(e)` with the exception object, which raises
+  `AttributeError: 'ValueError' object has no attribute 'replace'`.
+- [ ] **`CryptoClient` opens a nested main menu** – after "Set public key from string",
+  `self.main_menu()` is called inside the running main menu, so "Quit" has to be chosen twice.
+- [ ] **`IndexError` hides the real error on corrupt key files** –
+  `CryptoUtility._read_dict_from_json_file` and `_read_bytes_as_b64_from_file` print
+  `e.args[1]`. A `json.JSONDecodeError` (and many other exceptions) only has one arg, so a
+  corrupt `private_key.json` raises `IndexError` instead of a meaningful message.
+- [ ] **Empty secret breaks log masking** – if `Conceal Text In Logs` receives `''` or a decrypted
+  value is empty, `CryptoLibrary.secret_pattern` becomes a pattern that matches the empty string
+  and `***` is inserted between every character of every log message.
+- [ ] **Log masking regex is rebuilt for every log message** – `secret_pattern` is a property that
+  re-compiles the pattern on each access (performance; called per message and per FOR iteration).
+- [ ] **`key_path` documentation is wrong** – docs say a relative path is relative to
+  `cryptoutility.py`; it is actually resolved against the current working directory.
+- [ ] **Default key store lives inside the installed package** (`CryptoLibrary/keys`) – keys can
+  get lost on reinstall/upgrade of the package. Consider a user/config directory instead.
+- [ ] **`CryptoUtility(password=...)` is ignored** – `__init__` sets `self.password = password`
+  and then overwrites `self._password_hash = None` a few lines later. Callers must set
+  `crypto.password` after construction. (Found while writing unit tests.)
+- [ ] **Failed key import continues the flow** – in `Encrypter.set_key_pair_from_string`, a failed
+  `set_private_key` recursively calls `configure_key_pair()`, and after returning continues with
+  "set new password / export key pair".
+- [ ] **Missing space in error messages** – `Permission Denied.key_path: ...` in
+  `CryptoUtility.key_path` and `Encrypter.set_key_path`.
+- [ ] **Menus navigate via recursion** – every menu action calls the parent menu again, growing the
+  call stack with every interaction (`RecursionError` in long sessions, confusing control flow).
+
+## Security / design
+
+- [ ] **`password_hash.json` is password-equivalent** – it stores SHA-512(password), which is the
+  exact input to the argon2 KDF. Whoever has that file can unlock the private key; it gives no
+  protection beyond hiding the original password. Document clearly or redesign.
+
+## Cleanup
+
+- [ ] `CryptoLibrary.disable_logging` attribute is never used.
+- [x] Docs still mention Python >= 3.6 / Python 2. *(Fixed in Stage 1.)*
+- [x] Acceptance test `atest/test.robot` depends on a developer's local key pair in the default
+  key path. *(Fixed in Stage 1: atests create a throw-away key pair and check for leaks.)*
+- [x] No unit tests for `CryptoUtility`. *(Fixed in Stage 1: `utest/`, 95 % branch coverage.)*
+
+## Roadmap
+
+- Stage 1: tooling – tests, invoke tasks, pyproject.toml/hatchling, ruff, GitHub Actions.
+- Stage 2: bug fixing (TDD), security review, triage of open GitHub issues.
+- Stage 3: support Robot Framework `Secret` type.
