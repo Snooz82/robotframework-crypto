@@ -309,6 +309,7 @@ class CryptoLibrary:
         self.crypto = CryptoUtility(key_path)
         self.original_log_level = 'INFO'
         self._logging_suppressed = False
+        self._reported_undecryptable = set()  # (variable name, cipher text)
         self.disable_logging = False
         if password:
             self.crypto.password = password
@@ -473,11 +474,14 @@ class CryptoLibrary:
                     continue
                 value = self.builtin.get_variable_value(var)
                 if isinstance(value, str) and re.fullmatch(self.crypto.CIPHER_PATTERN, value):
+                    if (var, value) in self._reported_undecryptable:
+                        continue  # Already reported, e.g. at suite start (#23).
                     try:
                         plain = self.get_decrypted_text(value)
                     except PrivateKeyError:
                         raise  # The key cannot be loaded at all, e.g. a wrong password.
                     except (CryptoError, ValueError, TypeError) as error:
+                        self._reported_undecryptable.add((var, value))
                         # Never log the value, only the name of the variable.
                         logger.warn(
                             f'Variable {var} looks encrypted but could not be decrypted: '

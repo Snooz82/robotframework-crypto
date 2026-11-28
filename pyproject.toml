@@ -166,7 +166,7 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "utest/**" = ["S101", "S103", "S105", "S106", "PLR0913", "PLR0917", "PLC0415", "N813"]
-"atest/**" = ["S105"]
+"atest/**" = ["S105", "S603"]  # S603: NestedRobot runs robot in a subprocess
 "tasks.py" = ["PLC0415"]
 
 [tool.ruff.lint.isort]
