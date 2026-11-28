@@ -60,8 +60,8 @@ class CryptoUtility:
         self.private_key_store = None
         self.public_key_file = None
         self.password_hash_file = None
-        self.password = password
         self._password_hash = None
+        self.password = password
         self._key_path = None
         self._private_key_error = None
         if not key_path:
