@@ -635,3 +635,52 @@ class TestErrorMessagesInRobot:
         message = next(iter(run.result.suite.all_tests)).message
         assert 'does not exist' in message
         assert 'key_path' in message
+
+
+class TestLoggedTextIsNeverEvaluated:
+    """Log messages may contain untrusted text, e.g. an HTTP response body."""
+
+    @pytest.mark.parametrize(
+        'payload',
+        [
+            "\\${{OUTPUT_DIR.__class__(__import__('pathlib').Path(r'{marker}').touch())}} = 1",
+            "\\${{OUTPUT_DIR.__class__(__import__('pathlib').Path(r'{marker}').touch())}}[0] = 1",
+            "\\@{{OUTPUT_DIR.__class__(__import__('pathlib').Path(r'{marker}').touch())}} = 1",
+            "\\&{{OUTPUT_DIR.__class__(__import__('pathlib').Path(r'{marker}').touch())}} = 1",
+        ],
+    )
+    def test_extended_variable_syntax_in_log_message_is_not_executed(
+        self, robot_env, tmp_path, payload
+    ):
+        marker = tmp_path / 'executed'
+        untrusted = payload.format(marker=marker)
+        run = robot_env(f"""
+            *** Settings ***
+            {LIBRARY}
+
+            *** Test Cases ***
+            Untrusted Text
+                ${{plain}}    Get Decrypted Text    ${{CIPHER}}
+                ${{untrusted}}    Set Variable    {untrusted}
+                Log    ${{untrusted}}
+            """)
+        assert run.rc == 0, run.console
+        assert not marker.exists(), 'Logged text was evaluated as Python code'
+
+    def test_assignments_are_still_concealed(self, robot_env):
+        run = robot_env(f"""
+            *** Settings ***
+            {LIBRARY}
+
+            *** Test Cases ***
+            Assign
+                ${{plain}}    Get Decrypted Text    ${{CIPHER}}
+                ${{with space}}    Set Variable    ${{plain}}
+                VAR    ${{via_var}}    ${{plain}}
+                ${{über}}    Set Variable    ${{plain}}
+            """)
+        assert run.rc == 0, run.console
+        run.assert_no_leak()
+        messages = run.messages()
+        assert '${with space} = "***"' in messages
+        assert '${über} = "***"' in messages
