@@ -43,6 +43,15 @@ All recurring tasks are [invoke](https://www.pyinvoke.org/) tasks defined in `ta
 
 ## Releasing
 
-1. Bump `__version__` in `src/CryptoLibrary/__init__.py`.
-2. Create a GitHub release with the tag `v<version>`. The `Release` workflow builds the
-   packages and publishes them to PyPI with trusted publishing.
+Releases are uploaded to PyPI by hand with `invoke publish`. `hatch publish` asks for the
+credentials, or reads them from `HATCH_INDEX_USER=__token__` and `HATCH_INDEX_AUTH=<API token>`.
+
+1. Set the version in `src/CryptoLibrary/version.py` (`CryptoLibrary` and `CryptoClient` share
+   it). Run `invoke readme docs` and commit.
+2. Tag the commit: `git tag v<version>` and push the tag.
+3. `invoke publish` – lints, tests, builds and uploads to TestPyPI. Check the package there,
+   e.g. `pip install --index-url https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/ robotframework-crypto==<version>`.
+4. `invoke publish --repository main` – uploads the same version to PyPI.
+5. Publish the GitHub release for the tag with the release notes.
+6. Publish the security advisories that are fixed in this version, close the issues of the
+   milestone and the milestone.

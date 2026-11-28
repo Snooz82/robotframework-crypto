@@ -148,10 +148,7 @@ def check_dist(ctx: Context):
     help={'repository': 'Target repository: "main" (PyPI) or "test" (TestPyPI).'},
 )
 def publish(ctx: Context, repository: str = 'test'):
-    """Lint, test, build and upload to (Test)PyPI with hatch.
-
-    Releases normally go through the GitHub "Release" workflow with trusted publishing.
-    """
+    """Lint, test, build and upload to (Test)PyPI with hatch (see CONTRIBUTING.md, Releasing)."""
     answer = input(f'Upload {[p.name for p in DIST.iterdir()]} to {repository}? [y/N] ')
     if answer.strip().lower() != 'y':
         raise Exit('Aborted.', code=1)
