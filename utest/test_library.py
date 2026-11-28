@@ -594,3 +594,44 @@ class TestSecretPattern:
         library.conceal_text_in_logs('one')
         library.value_list.append('appended directly')
         assert library.secret_pattern.search('appended directly')
+
+
+class TestErrorMessagesInRobot:
+    def test_wrong_password_is_reported(self, robot_env):
+        run = robot_env("""
+            *** Settings ***
+            Library    CryptoLibrary    wrong-password    key_path=${KEY_PATH}
+
+            *** Test Cases ***
+            Wrong Password
+                Get Decrypted Text    ${CIPHER}
+            """)
+        assert run.rc == 1
+        message = next(iter(run.result.suite.all_tests)).message
+        assert message.startswith('WrongPasswordError: ')
+        assert 'Wrong password' in message
+
+    def test_wrong_password_with_variable_decryption_is_reported(self, robot_env):
+        run = robot_env("""
+            *** Settings ***
+            Library    CryptoLibrary    wrong-password    variable_decryption=True    key_path=${KEY_PATH}
+
+            *** Test Cases ***
+            Wrong Password
+                Log    ${CIPHER}
+            """)
+        assert 'Wrong password' in run.output
+
+    def test_missing_key_file_is_reported(self, robot_env, tmp_path):
+        run = robot_env(f"""
+            *** Settings ***
+            Library    CryptoLibrary    ${{PASSWORD}}    key_path={tmp_path / 'empty'}
+
+            *** Test Cases ***
+            Missing Key
+                Get Decrypted Text    ${{CIPHER}}
+            """)
+        assert run.rc == 1
+        message = next(iter(run.result.suite.all_tests)).message
+        assert 'does not exist' in message
+        assert 'key_path' in message

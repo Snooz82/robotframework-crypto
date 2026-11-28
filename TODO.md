@@ -22,7 +22,7 @@ Each bug fix starts with a failing test that reproduces it (TDD).
   `self.main_menu()` is called inside the running main menu, so "Quit" has to be chosen twice.
 - [x] **Overlapping secrets are only partly concealed** – with the secrets `abc` and `abcdef`,
   the pattern `abc|abcdef` turned `abcdef` into `***def`. *(Found and fixed in Stage 2.)*
-- [ ] **`IndexError` hides the real error on corrupt key files** –
+- [x] **`IndexError` hides the real error on corrupt key files** *(Fixed in Stage 2.)* –
   `CryptoUtility._read_dict_from_json_file` and `_read_bytes_as_b64_from_file` print
   `e.args[1]`. A `json.JSONDecodeError` (and many other exceptions) only has one arg, so a
   corrupt `private_key.json` raises `IndexError` instead of a meaningful message.
@@ -41,7 +41,7 @@ Each bug fix starts with a failing test that reproduces it (TDD).
 - [ ] **Failed key import continues the flow** – in `Encrypter.set_key_pair_from_string`, a failed
   `set_private_key` recursively calls `configure_key_pair()`, and after returning continues with
   "set new password / export key pair".
-- [ ] **Missing space in error messages** – `Permission Denied.key_path: ...` in
+- [x] **Missing space in error messages** *(Fixed in Stage 2.)* – `Permission Denied.key_path: ...` in
   `CryptoUtility.key_path` and `Encrypter.set_key_path`.
 - [ ] **Menus navigate via recursion** – every menu action calls the parent menu again, growing the
   call stack with every interaction (`RecursionError` in long sessions, confusing control flow).
