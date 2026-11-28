@@ -79,7 +79,9 @@ def atest(ctx: Context, args: str = ''):
         f'{PYTHON} -m robot --outputdir {_q(output_dir)} {args} atest',
         warn=True,
     )
-    leaks = _run(ctx, f'{PYTHON} atest/check_leaks.py {_q(output_dir / "output.xml")}', warn=True)
+    # Also the outputs of suites that acceptance tests run in a separate process.
+    outputs = ' '.join(_q(path) for path in sorted(output_dir.rglob('output.xml')))
+    leaks = _run(ctx, f'{PYTHON} atest/check_leaks.py {outputs}', warn=True)
     if result.failed or leaks.failed:
         raise Exit('Acceptance tests failed.', code=1)
 
