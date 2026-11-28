@@ -631,7 +631,7 @@ class TestErrorMessagesInRobot:
     def test_missing_key_file_is_reported(self, robot_env, tmp_path):
         run = robot_env(f"""
             *** Settings ***
-            Library    CryptoLibrary    ${{PASSWORD}}    key_path={tmp_path / 'empty'}
+            Library    CryptoLibrary    ${{PASSWORD}}    key_path={(tmp_path / 'empty').as_posix()}
 
             *** Test Cases ***
             Missing Key
@@ -659,7 +659,8 @@ class TestLoggedTextIsNeverEvaluated:
         self, robot_env, tmp_path, payload
     ):
         marker = tmp_path / 'executed'
-        untrusted = payload.format(marker=marker)
+        # Forward slashes: backslashes would be escapes in Robot Framework data on Windows.
+        untrusted = payload.format(marker=marker.as_posix())
         run = robot_env(f"""
             *** Settings ***
             {LIBRARY}
