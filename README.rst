@@ -89,6 +89,10 @@ Usage in Test
 in this case the decryption password for the private key.
 It can also be saved on test env persistently as a hash.
 
+**Be aware:** the saved password (``password_hash.json`` in the key path) unlocks the
+private key just like the password itself. Protect it like the password: whoever can read
+``private_key.json`` and ``password_hash.json`` can decrypt all secrets.
+
 The parameter **variable_decryption** in the Library call, if set to true it will automatically decode ALL passwords defined in the variables section
 and then ``"Get Decrypted Text"`` isn't needed.
 
@@ -104,7 +108,7 @@ Importing of CryptoLibrary
 |                          | that contain a encrypted text, will be decrypted automatically.                                                                                          |
 +--------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------+
 | **key_path:**            | A path that defines where the key pair is stored physically.                                                                                             |
-|                          | Path needs to be an absolute path or relative to ``cryptoutility.py``.                                                                                   |
+|                          | Path needs to be an absolute path or relative to the current working directory.                                                                          |
 +--------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------+
 
 |
