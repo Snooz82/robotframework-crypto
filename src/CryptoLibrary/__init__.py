@@ -23,6 +23,7 @@ from CryptoLibrary.utils import CryptoUtility
 __version__ = '0.4.2'
 
 NEVER_MATCHING_PATTERN = re.compile(r'(?!)')
+ASSIGNMENT_MESSAGE = re.compile(r'(?P<var>[$@&]\{[\w ]+\})\s*=\s*(?P<value>.*)')
 
 
 def main():
@@ -365,9 +366,9 @@ class CryptoLibrary:
 
     def _log_message(self, message):
         if self.value_list:
-            assignment_match = re.fullmatch(
-                r'(?P<var>[\$@&]\{[^\}]*\})\s*=\s*(?P<value>.*)', message.message
-            )
+            # Only plain variable names are looked up. Message text can be untrusted (e.g. a
+            # logged HTTP response) and Robot evaluates extended variable syntax as Python.
+            assignment_match = ASSIGNMENT_MESSAGE.fullmatch(message.message)
             if assignment_match:
                 variable_value = self.builtin.get_variable_value(assignment_match.group('var'))
                 if self._find_secret(variable_value):

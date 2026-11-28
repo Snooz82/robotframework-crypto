@@ -48,6 +48,11 @@ Each bug fix starts with a failing test that reproduces it (TDD).
 
 ## Security / design
 
+- [x] **Logged text was evaluated as Python code** – `_log_message` passed every message that
+  looks like `${...} = ...` to `BuiltIn.get_variable_value()`, which evaluates extended variable
+  syntax. Logged untrusted text (HTTP response, page content) could run arbitrary code once a
+  secret was decrypted. Affects 0.4.2. *(Found in the Stage 2 review, fixed.)*
+
 - [x] **`password_hash.json` is password-equivalent** – it stores SHA-512(password), which is the
   exact input to the argon2 KDF. Whoever has that file can unlock the private key; it gives no
   protection beyond hiding the original password. *Won't fix (by design: it is a saved
