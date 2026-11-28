@@ -406,3 +406,43 @@ class TestConstructorPassword:
     ):
         saved = key_store_with_saved_password.password
         assert CryptoUtility(key_path, password='other').password != saved
+
+
+@pytest.mark.skipif(os.name != 'posix', reason='POSIX file permissions')
+class TestFilePermissions:
+    @pytest.fixture(autouse=True)
+    def permissive_umask(self):
+        old = os.umask(0o022)
+        yield
+        os.umask(old)
+
+    @staticmethod
+    def mode(path):
+        return os.stat(path).st_mode & 0o777
+
+    def test_created_key_directory_is_private(self, tmp_path):
+        path = tmp_path / 'new_keys'
+        CryptoUtility(str(path))
+        assert self.mode(path) == 0o700
+
+    def test_existing_key_directory_is_not_changed(self, key_path):
+        os.chmod(key_path, 0o755)
+        CryptoUtility(key_path)
+        assert self.mode(key_path) == 0o755
+
+    def test_private_key_and_password_hash_are_private(self, key_store_with_saved_password):
+        crypto = key_store_with_saved_password
+        assert self.mode(crypto.private_key_store) == 0o600
+        assert self.mode(crypto.password_hash_file) == 0o600
+
+    def test_overwritten_private_files_become_private(self, key_store_with_saved_password):
+        crypto = key_store_with_saved_password
+        os.chmod(crypto.private_key_store, 0o644)
+        os.chmod(crypto.password_hash_file, 0o644)
+        crypto.export_private_key_to_file()
+        crypto.export_password_hash_to_file()
+        assert self.mode(crypto.private_key_store) == 0o600
+        assert self.mode(crypto.password_hash_file) == 0o600
+
+    def test_public_key_stays_readable(self, key_store):
+        assert self.mode(key_store.public_key_file) == 0o644

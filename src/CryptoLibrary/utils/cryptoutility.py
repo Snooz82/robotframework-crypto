@@ -23,6 +23,8 @@ from nacl.encoding import Base64Encoder, RawEncoder
 from nacl.public import PrivateKey, PublicKey, SealedBox
 
 DEFAULT_KEY_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../keys/')
+PRIVATE_DIRECTORY_MODE = 0o700
+PRIVATE_FILE_MODE = 0o600
 NO_PRIVATE_KEY_MESSAGE = 'No private key known or found in file. Generate private key first!'
 # Upper bounds for the argon2 parameters read from private_key.json, so that a manipulated file
 # cannot make the key derivation exhaust memory or CPU. CryptoLibrary itself writes the
@@ -92,7 +94,7 @@ class CryptoUtility:
     def key_path(self, key_path):
         if not os.path.isdir(key_path):
             try:
-                os.mkdir(key_path)
+                os.mkdir(key_path, PRIVATE_DIRECTORY_MODE)
             except OSError as e:
                 print(e)
         if not os.path.isdir(key_path):
@@ -136,9 +138,14 @@ class CryptoUtility:
             return os.path.abspath(file_path)
 
     def _write_dict_as_json_file(self, dictionary, file_path):
-        with open(file_path, 'w') as json_file:
+        """Writes the private key store or the password hash, readable only by the owner."""
+        descriptor = os.open(file_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, PRIVATE_FILE_MODE)
+        with open(descriptor, 'w') as json_file:
+            # O_CREAT only applies the mode to new files.
+            with suppress(OSError):
+                os.chmod(file_path, PRIVATE_FILE_MODE)
             json.dump(dictionary, json_file)
-            return os.path.abspath(file_path)
+        return os.path.abspath(file_path)
 
     def _read_dict_from_json_file(self, file_path, silent=False):
         try:

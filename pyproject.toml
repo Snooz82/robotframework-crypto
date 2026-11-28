@@ -165,7 +165,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"utest/**" = ["S101", "S105", "S106", "PLR0913", "PLR0917", "PLC0415", "N813"]
+"utest/**" = ["S101", "S103", "S105", "S106", "PLR0913", "PLR0917", "PLC0415", "N813"]
 "atest/**" = ["S105"]
 "tasks.py" = ["PLC0415"]
 
