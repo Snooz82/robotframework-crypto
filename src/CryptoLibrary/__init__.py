@@ -45,16 +45,10 @@ class CryptoLibrary:
     Installation
     ------------
 
-    If you already have Python >= 3.6 with pip installed, you can simply
-    run:
+    CryptoLibrary requires Python >= 3.11 and Robot Framework >= 6.0.
+    If you have Python with pip installed, you can simply run:
 
     ``pip install --upgrade robotframework-crypto``
-
-    or if you have Python 2 and 3 installed in parallel you may use
-
-    ``pip3 install --upgrade robotframework-crypto``
-
-    If you have Python 2 ... i am very sorry! Please update!
 
     |
 

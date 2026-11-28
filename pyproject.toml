@@ -1,70 +1,182 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "robotframework-crypto"
+dynamic = ["version"]
+description = "A library for secure password handling."
+readme = "README.rst"
+license = "Apache-2.0"
+license-files = ["LICENSE", "COPYRIGHT.txt"]
+authors = [{ name = "René Rohner (Snooz82)", email = "snooz@posteo.de" }]
+requires-python = ">=3.11"
+keywords = ["robotframework", "testing", "test automation", "crypto", "password", "secrets"]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
+  "Topic :: Security :: Cryptography",
+  "Topic :: Software Development :: Testing",
+  "Topic :: Software Development :: Testing :: Acceptance",
+  "Framework :: Robot Framework",
+  "Framework :: Robot Framework :: Library",
+]
+dependencies = [
+  "robotframework >= 6.0",
+  "PyNaCl >= 1.5.0",
+  "questionary >= 2.0.1",
+]
+
+[project.urls]
+Homepage = "https://github.com/Snooz82/robotframework-crypto"
+Documentation = "https://snooz82.github.io/robotframework-crypto/CryptoLibrary.html"
+Source = "https://github.com/Snooz82/robotframework-crypto"
+Issues = "https://github.com/Snooz82/robotframework-crypto/issues"
+
+[project.scripts]
+CryptoLibrary = "CryptoLibrary:main"
+CryptoClient = "CryptoClient:main"
+
+[dependency-groups]
+tasks = [
+  "invoke >= 2.2",
+]
+test = [
+  { include-group = "tasks" },
+  "pytest >= 8.3",
+  "pytest-cov >= 6.0",
+  "docutils >= 0.21",
+  "robotframework-seleniumlibrary >= 6.6",
+]
+lint = [
+  { include-group = "tasks" },
+  "ruff >= 0.15",
+]
+build = [
+  { include-group = "tasks" },
+  "hatch >= 1.14",
+  "twine >= 6.1",
+]
+dev = [
+  { include-group = "test" },
+  { include-group = "lint" },
+  { include-group = "build" },
+]
+
+# --- Build ------------------------------------------------------------------------------------
+
+[tool.hatch.version]
+path = "src/CryptoLibrary/__init__.py"
+
+[tool.hatch.build]
+# Never ship a local key store, even if it is not ignored by git.
+exclude = ["**/keys/", "**/__pycache__/", "**/*.py[cod]"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/CryptoLibrary", "src/CryptoClient"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+  "/src",
+  "/utest",
+  "/atest",
+  "/docs",
+  "/README.rst",
+  "/LICENSE",
+  "/COPYRIGHT.txt",
+  "/tasks.py",
+]
+
+# --- Tests ------------------------------------------------------------------------------------
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["utest"]
+addopts = ["-ra", "--strict-markers", "--strict-config", "--import-mode=importlib"]
+xfail_strict = true
+filterwarnings = [
+  "error",
+  # Raised by Robot Framework's libdoc with recent docutils versions, not by this project.
+  "ignore:Argument \"writer_name\" will be removed:PendingDeprecationWarning",
+  "ignore::DeprecationWarning:docutils.*",
+]
+
+[tool.coverage.run]
+source = ["CryptoLibrary", "CryptoClient"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+exclude_also = ["if __name__ == .__main__.:"]
+
+# --- Lint & format ----------------------------------------------------------------------------
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["src", "utest", "atest"]
+
+[tool.ruff.format]
+quote-style = "single"
+
+[tool.ruff.lint]
+select = [
+  "A",    # flake8-builtins
+  "B",    # flake8-bugbear
+  "C4",   # flake8-comprehensions
+  "C90",  # mccabe
+  "DTZ",  # flake8-datetimez
+  "E",    # pycodestyle errors
+  "F",    # pyflakes
+  "I",    # isort
+  "ICN",  # flake8-import-conventions
+  "ISC",  # flake8-implicit-str-concat
+  "N",    # pep8-naming
+  "PIE",  # flake8-pie
+  "PL",   # pylint
+  "PT",   # flake8-pytest-style
+  "PYI",  # flake8-pyi
+  "RET",  # flake8-return
+  "RSE",  # flake8-raise
+  "RUF",  # ruff specific
+  "S",    # flake8-bandit (security)
+  "SIM",  # flake8-simplify
+  "T20",  # flake8-print
+  "UP",   # pyupgrade
+  "W",    # pycodestyle warnings
+]
+ignore = [
+  "E501",    # line length is handled by the formatter
+  "ISC001",  # conflicts with the formatter
+  "N999",    # module names like CryptoLibrary are Robot Framework convention
+  "PLR2004", # magic values
+  "T201",    # the CLIs print on purpose
+]
+
+[tool.ruff.lint.per-file-ignores]
+"utest/**" = ["S101", "S105", "S106", "PLR0913", "PLR0917", "PLC0415", "N813"]
+"atest/**" = ["S105"]
+"tasks.py" = ["PLC0415"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["CryptoLibrary", "CryptoClient"]
+
 [tool.mypy]
-python_version = "3.10"
+python_version = "3.11"
 no_implicit_optional = true
 strict_optional = true
 warn_return_any = true
 warn_no_return = true
 warn_unreachable = true
 pretty = true
-
-[tool.ruff]
-fix = true
-target-version = "py310"
-line-length = 100
-exclude = [
-  "__pycache__",
-  ".venv",
-]
-
-[tool.ruff.format]
-quote-style = "single"
-
-[tool.ruff.lint]
-unfixable = []
-ignore = [
-  "ISC001",
-  # "B008",  # do not perform function calls in argument defaults
-  # "B904",  # TODO only temporary. should be fixed.
-  "E501",  # line too long
-  "PLR2004",  # magic numbers
-  # "N815",  # mixedCase variable in class scope
-  # "N803",  # argument name should be lowercase
-  # "N806",  # variable in function should be lowercase
-  # "N812",  # lowercase imported as non lowercase
-  "N999",  # Invalid module name: 'Browser'
-  # "PLR0913",  # too many arguments
-  "INP001",  # Implicit Namespace
-  "T201",  # Print statements
-  "PYI041", # `float` instead of `int | float`
-  "PTH", # Pathlib
-]
-select = [
-  "E",
-  "F",
-  "W",
-  "C90",
-  "I",
-  "N",
-  "B",
-  "PYI",
-  "PL",
-  "PTH",
-  "UP",
-  "A",
-  "C4",
-  "DTZ",
-  "ISC",
-  "ICN",
-  "INP",
-  "PIE",
-  "T20",
-  "PYI",
-  "PT",
-  "RSE",
-  "RET",
-  "SIM",
-  "RUF"
-]
 
 [tool.robocop]
 paths = ["."]
