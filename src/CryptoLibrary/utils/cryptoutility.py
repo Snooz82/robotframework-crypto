@@ -321,7 +321,11 @@ class CryptoUtility:
             self._invalid_store(problem, key_file)
             return None
         if not self.password:
-            raise AttributeError('No password found! Password must be set ahead!')
+            raise AttributeError(
+                'No password found! Password must be set ahead! Give the password of the private '
+                'key when importing CryptoLibrary (an empty value is ignored) or save it with the '
+                f'CryptoLibrary command line tool. Key path: "{os.path.abspath(self._key_path)}".'
+            )
         try:
             salt = Base64Encoder.decode(private_key_store['salt'])
             encrypted = Base64Encoder.decode(private_key_store['private_key'])

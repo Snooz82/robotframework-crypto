@@ -1,5 +1,6 @@
 import re
 
+from robot.api import logger
 from robot.libraries.BuiltIn import BuiltIn
 from robot.utils.robottypes import is_truthy
 from SeleniumLibrary.base import LibraryComponent, keyword
@@ -7,10 +8,57 @@ from SeleniumLibrary.base import LibraryComponent, keyword
 from CryptoLibrary.utils import CryptoUtility
 
 
+def _crypto_library():
+    """The imported CryptoLibrary instance, ``None`` if there is none (or no execution).
+
+    Also finds imports with an alias (``AS``). With several imports the first one is used.
+    """
+    from CryptoLibrary import CryptoLibrary  # noqa: PLC0415 - CryptoLibrary imports this module
+
+    try:
+        libraries = BuiltIn().get_library_instance(all=True)
+    except AttributeError:  # RobotNotRunningError: not inside an execution
+        return None
+    instances = [lib for lib in libraries.values() if isinstance(lib, CryptoLibrary)]
+    if len(instances) > 1:
+        logger.warn(
+            'CryptoLibrary is imported several times. The SeleniumLibrary plugin uses the first '
+            'import; give key_path and password as plugin arguments to choose the keys.'
+        )
+    return instances[0] if instances else None
+
+
 class Plugin(LibraryComponent):
-    def __init__(self, ctx):
-        self.crypto = CryptoUtility()
+    """SeleniumLibrary plugin that makes ``Input Password`` decrypt ``crypt:`` values.
+
+    ``Library    SeleniumLibrary    plugins=CryptoLibrary.Plugin`` uses the password and
+    ``key_path`` of the imported CryptoLibrary. Without a CryptoLibrary import, or to use other
+    keys, give them as plugin arguments:
+    ``plugins=CryptoLibrary.Plugin;key_path=<path>;password=<password>``.
+    """
+
+    def __init__(self, ctx, key_path=None, password=None):
         LibraryComponent.__init__(self, ctx)
+        self._key_path = key_path
+        self._password = password
+        self._own_crypto = None
+
+    @property
+    def crypto(self) -> CryptoUtility:
+        """The keys of the imported CryptoLibrary, or own keys from the plugin arguments."""
+        return self._crypto_for(_crypto_library())
+
+    @crypto.setter
+    def crypto(self, crypto: CryptoUtility) -> None:
+        self._own_crypto = crypto
+
+    def _crypto_for(self, library) -> CryptoUtility:
+        uses_own_keys = self._key_path or self._password or self._own_crypto
+        if library is not None and not uses_own_keys:
+            return library.crypto
+        if self._own_crypto is None:
+            self._own_crypto = CryptoUtility(self._key_path, password=self._password)
+        return self._own_crypto
 
     @keyword
     def input_password(self, locator, password, clear=True):
@@ -42,8 +90,11 @@ class Plugin(LibraryComponent):
         logging from Selenium logs is new in SeleniumLibrary 4.2.
         """
         self.info(f"Typing password into text field '{locator}'.")
-        if isinstance(password, str) and re.fullmatch(self.crypto.CIPHER_PATTERN, password):
-            plaintext = self.crypto.decrypt_text(password)
+        if isinstance(password, str) and re.fullmatch(CryptoUtility.CIPHER_PATTERN, password):
+            library = _crypto_library()
+            plaintext = self._crypto_for(library).decrypt_text(password)
+            if library is not None:
+                library.conceal_text_in_logs(plaintext)
         else:
             plaintext = password
         self._input_text_into_text_field(locator, plaintext, clear)

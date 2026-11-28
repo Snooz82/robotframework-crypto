@@ -202,6 +202,13 @@ SeleniumLibrary Plugin
 CryptoLibrary.Plugin is a SeleniumLibrary Plugin.
 When taken into usage, the ``Input Password`` Keyword can now handle decrypted cipher texts as well.
 
+If CryptoLibrary is imported (also with an alias), the plugin uses its password and
+``key_path`` and the typed password is concealed in the logs. Without the import, give them
+as plugin arguments: ``plugins=CryptoLibrary.Plugin;key_path=<path>;password=<password>``.
+Prefer the import: plugin arguments are not concealed in the logs, a password given there
+is visible in the import line, and SeleniumLibrary does not support ``=``, ``;`` or ``,``
+in plugin argument values.
+
 Example:
 
 .. code :: robotframework

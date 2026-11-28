@@ -79,7 +79,7 @@ Each bug fix starts with a failing test that reproduces it (TDD).
 
 Open bugs with a fix plan (details in the triage comment on each issue):
 
-- [ ] #14 SeleniumLibrary plugin ignores password and `key_path` of the CryptoLibrary import.
+- [x] #14 SeleniumLibrary plugin ignores password and `key_path` of the CryptoLibrary import.
 - [ ] #15 CLI asks "regenerate?" without an existing key pair and silently replaces one.
 - [x] #22 `variable_decryption` when imported with `Import Library` in Suite Setup.
 - [x] #23 remaining: the "could not be decrypted" warning is shown twice (suite + test start).
@@ -103,3 +103,13 @@ Feature requests / questions (not triaged on GitHub yet): #1, #2, #3, #4, #5, #1
 - Stage 1: tooling – tests, invoke tasks, pyproject.toml/hatchling, ruff, GitHub Actions.
 - Stage 2: bug fixing (TDD), security review, triage of open GitHub issues.
 - Stage 3: support Robot Framework `Secret` type.
+
+## Release notes (to collect)
+
+- The SeleniumLibrary plugin uses the password and `key_path` of an imported CryptoLibrary
+  (#14). Before, it always used the default key path with a saved password. Setups that
+  encrypted the plugin's values with the default key pair while importing CryptoLibrary with
+  another `key_path` must use plugin arguments: `plugins=CryptoLibrary.Plugin;key_path=...`.
+- New private key files are written with mode 0600, new key directories with 0700.
+- Failure messages are concealed before `Run Keyword And Expect Error` / `TRY/EXCEPT` see them.
+- Requires Python >= 3.11 and Robot Framework >= 7.1.
