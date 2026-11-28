@@ -117,8 +117,7 @@ class Encrypter:
                 qprint(crypto.export_public_key_to_file())
                 qprint('Key successfully stored!\n')
             except Exception as e:
-                qprint(e)
-        self.main_menu()
+                qprint(str(e))
 
     def delete_public_key(self):
         delete_password = [

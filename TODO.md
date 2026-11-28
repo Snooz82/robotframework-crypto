@@ -15,10 +15,10 @@ Each bug fix starts with a failing test that reproduces it (TDD).
 - [x] **FOR loop variables leak on RF 6** – masking of FOR iteration variables relies on the
   `start_for_iteration` listener method that only exists since RF 7.
   *(Resolved in Stage 2: Robot Framework >= 7.1 is required.)*
-- [ ] **`CryptoClient` crashes on an invalid public key** – `set_public_key_from_string` calls
+- [x] **`CryptoClient` crashes on an invalid public key** *(Fixed in Stage 2.)* – `set_public_key_from_string` calls
   `questionary.print(e)` with the exception object, which raises
   `AttributeError: 'ValueError' object has no attribute 'replace'`.
-- [ ] **`CryptoClient` opens a nested main menu** – after "Set public key from string",
+- [x] **`CryptoClient` opens a nested main menu** *(Fixed in Stage 2.)* – after "Set public key from string",
   `self.main_menu()` is called inside the running main menu, so "Quit" has to be chosen twice.
 - [x] **Overlapping secrets are only partly concealed** – with the secrets `abc` and `abcdef`,
   the pattern `abc|abcdef` turned `abcdef` into `***def`. *(Found and fixed in Stage 2.)*
@@ -38,7 +38,7 @@ Each bug fix starts with a failing test that reproduces it (TDD).
 - [x] **`CryptoUtility(password=...)` is ignored** *(Fixed in Stage 2.)* – `__init__` sets `self.password = password`
   and then overwrites `self._password_hash = None` a few lines later. Callers must set
   `crypto.password` after construction. (Found while writing unit tests.)
-- [ ] **Failed key import continues the flow** – in `Encrypter.set_key_pair_from_string`, a failed
+- [x] **Failed key import continues the flow** *(Fixed in Stage 2.)* – in `Encrypter.set_key_pair_from_string`, a failed
   `set_private_key` recursively calls `configure_key_pair()`, and after returning continues with
   "set new password / export key pair".
 - [x] **Missing space in error messages** *(Fixed in Stage 2.)* – `Permission Denied.key_path: ...` in

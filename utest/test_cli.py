@@ -18,6 +18,13 @@ from CryptoLibrary.utils import CryptoUtility
 MAIN = 'questions'
 
 
+def fake_qprint(text, **_kwargs):
+    """Like ``questionary.print``, which fails for anything but ``str``."""
+    if not isinstance(text, str):
+        raise AttributeError(f"{type(text).__name__!r} object has no attribute 'replace'")
+    print(text)
+
+
 def menu(choice):
     return {MAIN: choice}
 
@@ -31,7 +38,7 @@ def library_cli(monkeypatch, scripted_prompt, key_path):
     def _run(answers):
         prompt = scripted_prompt(answers)
         monkeypatch.setattr(library_main, 'prompt', prompt)
-        monkeypatch.setattr(library_main, 'qprint', lambda text, **kwargs: print(text))
+        monkeypatch.setattr(library_main, 'qprint', fake_qprint)
         encrypter = library_main.Encrypter()
         encrypter.key_path = key_path
         encrypter.main()
@@ -45,7 +52,7 @@ def client_cli(monkeypatch, scripted_prompt, key_path):
     def _run(answers):
         prompt = scripted_prompt(answers)
         monkeypatch.setattr(client_main, 'prompt', lambda questions, **kwargs: prompt(questions))
-        monkeypatch.setattr(client_main, 'qprint', lambda text, **kwargs: print(text))
+        monkeypatch.setattr(client_main, 'qprint', fake_qprint)
         monkeypatch.setattr(client_main, 'CryptoUtility', lambda: CryptoUtility(key_path))
         client_main.Encrypter().main()
 
@@ -233,6 +240,36 @@ class TestLibraryCliKeyPair:
         crypto.password = 'new password'
         assert crypto.import_private_key_from_file() is True
 
+    def test_set_key_pair_from_string_with_wrong_password(
+        self, library_cli, private_key_json, tmp_path, capsys
+    ):
+        target = str(tmp_path / 'target')
+        os.mkdir(target)
+        library_cli(
+            [
+                *self.open_key_pair('Set key path'),
+                {'key_path': target},
+                menu('Set key pair from string'),
+                {'private_key_store': private_key_json, 'password': 'wrong password'},
+                *self.LEAVE,
+            ]
+        )
+        assert files_in(target) == []
+        out = capsys.readouterr().out
+        assert 'Key pair successfully generated!' not in out
+        assert 'Wrong password' in out
+
+    def test_set_key_pair_from_incomplete_json(self, library_cli, key_path, capsys):
+        library_cli(
+            [
+                *self.open_key_pair('Set key pair from string'),
+                {'private_key_store': '{"salt": "AAAA"}', 'password': 'x'},
+                *self.LEAVE,
+            ]
+        )
+        assert files_in(key_path) == []
+        assert 'Key pair successfully generated!' not in capsys.readouterr().out
+
     def test_set_key_pair_from_empty_string(self, library_cli, key_path):
         library_cli(
             [
@@ -373,19 +410,24 @@ class TestCryptoClient:
         other = CryptoUtility(key_path)
         other.generate_key_pair()
         b64 = Base64Encoder.encode(bytes(other.public_key)).decode()
-        # Current behaviour: setting the key opens a nested main menu, so "Quit" is
-        # needed twice (see TODO.md).
+        # Returns to the main menu, a single "Quit" ends the program.
         client_cli(
-            [
-                menu('Open config'),
-                menu('Set public key from string'),
-                {'public_key': b64},
-                QUIT,
-                QUIT,
-            ]
+            [menu('Open config'), menu('Set public key from string'), {'public_key': b64}, QUIT]
         )
-        assert 'Key successfully stored!' in capsys.readouterr().out
+        out = capsys.readouterr().out
+        assert 'Key successfully stored!' in out
+        assert out.count('Bye Bye...') == 1
         assert CryptoUtility(key_path).import_public_key_from_file() == b64
+
+    @pytest.mark.parametrize('invalid', ['aW52YWxpZA==', 'not-base64!'])
+    def test_set_invalid_public_key_from_string(self, client_cli, key_path, capsys, invalid):
+        client_cli(
+            [menu('Open config'), menu('Set public key from string'), {'public_key': invalid}, QUIT]
+        )
+        out = capsys.readouterr().out
+        assert 'Key successfully stored!' not in out
+        assert 'Bye Bye...' in out
+        assert files_in(key_path) == []
 
     def test_delete_public_key(self, client_cli, key_store, key_path):
         client_cli([menu('Open config'), menu('Delete public key'), {'delete_public': 'Yes'}, QUIT])

@@ -282,7 +282,9 @@ class Encrypter:
             try:
                 crypto.password = answer['password']
                 if not crypto.set_private_key(answer['private_key_store']):
+                    print(crypto.private_key_error or 'Setting key pair failed!')
                     self.configure_key_pair()
+                    return
 
                 answer = prompt(new_password)
                 if answer['new_pwd'] == 'yes':  # noqa: S105
