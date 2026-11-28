@@ -805,3 +805,43 @@ def test_control_structures_do_not_break_the_listener(robot_env):
     assert run.rc == 0, run.console
     assert 'Calling method' not in run.output
     assert 'Calling method' not in run.console
+
+
+class TestEscapedSecrets:
+    @pytest.mark.parametrize(
+        'secret',
+        [
+            'back\\slash-S3cr3t',
+            'it\'s "quoted" S3cr3t',
+            'line\nbreak-S3cr3t',
+            'tab\tS3cr3t',
+            'ümläut-S3cr3t',
+        ],
+        ids=['backslash', 'quotes', 'newline', 'tab', 'unicode'],
+    )
+    @pytest.mark.parametrize('loglevel', ['INFO', 'TRACE'])
+    def test_escaped_forms_are_masked(self, robot_env, key_store, secret, loglevel):
+        import json
+
+        run = robot_env(
+            f"""
+            *** Settings ***
+            {LIBRARY}
+
+            *** Test Cases ***
+            Escaped
+                ${{plain}}    Get Decrypted Text    {key_store.encrypt_text(secret)}
+                @{{list}}    Create List    ${{plain}}
+                &{{dict}}    Create Dictionary    key=${{plain}}
+                Log    ${{list}}
+                Log    ${{dict}}
+                ${{json}}    Evaluate    json.dumps($dict)    modules=json
+                Log    ${{json}}
+                ${{copy}}    Set Variable    ${{plain}}
+            """,
+            loglevel=loglevel,
+        )
+        assert run.rc == 0, run.console
+        for form in {secret, repr(secret)[1:-1], json.dumps(secret)[1:-1]}:
+            for xml_form in {form, form.replace('&', '&amp;').replace('"', '&quot;')}:
+                assert xml_form not in run.output, f'{xml_form!r} leaked'
