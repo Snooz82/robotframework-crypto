@@ -9,20 +9,36 @@ texts exist before any keyword runs.
 from pathlib import Path
 
 from robot.running.context import EXECUTION_CONTEXTS
-from TestKeyStore import PASSWORD, create_key_store, encrypt_new_secret
+from TestKeyStore import CANARY_MARKER, PASSWORD, create_key_store, encrypt_new_secret
 
-VARIABLE_NAMES = ('CRYPTO_KEYPATH', 'CRYPTO_PASSWORD', 'SYS_PASSWORD')
+# Robot Framework syntax in a secret must reach keywords unchanged, never be resolved (#51).
+ROBOT_SYNTAX = 'a=b ${NOT_A_VARIABLE} @{x} &{y} %{HOME} \\n back\\slash # comment'
 
 
 def get_variables(output_dir: str, name: str = 'variable_file_keys', prefix: str = '') -> dict:
-    if EXECUTION_CONTEXTS.current is None:
-        # Imported by a tool (e.g. an IDE language server), not by a test run:
-        # do not create key stores wherever its ${OUTPUT_DIR} points to.
-        return {f'{prefix}{variable}': 'crypt:' for variable in VARIABLE_NAMES}
     key_path = Path(output_dir) / name
-    crypto = create_key_store(key_path)
-    return {
-        f'{prefix}CRYPTO_KEYPATH': str(key_path),
-        f'{prefix}CRYPTO_PASSWORD': PASSWORD,
-        f'{prefix}SYS_PASSWORD': encrypt_new_secret(crypto),
+    marker = (Path(output_dir) / f'{name}_expression_was_evaluated').as_posix()
+    # Imported by a tool (e.g. an IDE language server) instead of a test run: do not create
+    # key stores wherever its ${OUTPUT_DIR} points to.
+    crypto = create_key_store(key_path) if EXECUTION_CONTEXTS.current is not None else None
+
+    def encrypted(text: str | None = None) -> str:
+        """A new random canary secret, or ``text``, encrypted."""
+        if crypto is None:
+            return 'crypt:'
+        return encrypt_new_secret(crypto) if text is None else crypto.encrypt_text(text)
+
+    variables = {
+        'CRYPTO_KEYPATH': str(key_path),
+        'CRYPTO_PASSWORD': PASSWORD,
+        'SYS_PASSWORD': encrypted(),
+        # Starts with "received=", which must not become a named argument "received".
+        'ROBOT_SYNTAX_PASSWORD': encrypted(f'received={CANARY_MARKER} {ROBOT_SYNTAX}'),
+        'ROBOT_SYNTAX': ROBOT_SYNTAX,
+        # A secret that is an inline Python expression must never be evaluated (#51).
+        'EXPRESSION_PASSWORD': encrypted(
+            f"${{{{ __import__('pathlib').Path(r'{marker}').touch() }}}}"
+        ),
+        'EXPRESSION_MARKER': marker,
     }
+    return {f'{prefix}{key}': value for key, value in variables.items()}
