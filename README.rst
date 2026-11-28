@@ -59,6 +59,39 @@ keywords, tests and suites (also on the console), documentation, tags and metada
 Escaped forms of a value, as in the ``repr`` of lists and dictionaries or in JSON, are
 concealed as well.
 
+Decrypting on use
+~~~~~~~~~~~~~~~~~
+
+With ``decrypt_on_use=True`` encrypted variables stay encrypted. A value is only decrypted at
+the moment a keyword is called with it, so the plain text never ends up in a variable of the
+suite or test, ``Log Variables`` or a variable that another suite can see.
+
+**Only a complete argument value is decrypted:** a variable whose whole value is a cipher
+text, or a literal cipher text, given as positional argument or as named argument that the
+keyword accepts:
+
+.. code :: robotframework
+
+    Login    ${PASSWORD}                  # decrypted
+    Login    password=${PASSWORD}         # decrypted, if Login has an argument "password"
+    Login    crypt:nkpEPOVKfOko3t04Xx...  # decrypted
+
+**Not decrypted** (the keyword gets the cipher text):
+
+- a cipher text inside a longer value: ``Bearer ${TOKEN}``, ``${USER}:${PASSWORD}``,
+  or ``token=${TOKEN}`` for a keyword without an argument ``token``
+- list and dictionary variables or items: ``@{SECRETS}``, ``&{LOGIN}``, ``${LOGIN}[password]``
+- extended variable syntax, e.g. ``${PASSWORD.strip()}``
+- expressions: ``IF``/``WHILE`` conditions, ``Evaluate``, ``Should Be True``, ``${{ ... }}``
+- ``VAR``, default values of user keyword arguments and keywords with embedded arguments
+- the keywords of CryptoLibrary itself, e.g. ``Get Decrypted Text    ${PASSWORD}``
+
+Keywords that run other keywords, e.g. ``Run Keyword`` or ``Wait Until Keyword Succeeds``,
+get the decrypted value and pass it on. A keyword that gets a decrypted value can return it,
+e.g. ``Set Variable``; such values are concealed in the logs like every decrypted value.
+Together with ``variable_decryption=True``, variables are decrypted at suite and test start
+as before, and cipher texts that come up later are decrypted on use.
+
 Known limitations:
 
 - Concealing only works in suites that import CryptoLibrary. A decrypted value that is passed
@@ -129,6 +162,11 @@ Importing of CryptoLibrary
 +--------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------+
 | **key_path:**            | A path that defines where the key pair is stored physically.                                                                                             |
 |                          | Path needs to be an absolute path or relative to the current working directory.                                                                          |
++--------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------+
+| **decrypt_on_use:**      | If set to ``True``, a keyword argument whose complete value is a cipher text is decrypted                                                                |
+|                          | when the keyword is called, e.g. ``Login    ${PASSWORD}`` or ``password=${PASSWORD}``.                                                                   |
+|                          | Variables stay encrypted. Works alone or together with ``variable_decryption``.                                                                          |
+|                          | See `Decrypting on use` for what is not decrypted.                                                                                                       |
 +--------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------+
 
 |

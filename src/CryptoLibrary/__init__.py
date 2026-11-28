@@ -18,6 +18,7 @@ import re
 from nacl.exceptions import CryptoError
 from robot import result as result_model
 from robot.api import logger
+from robot.errors import DataError
 from robot.libraries.BuiltIn import BuiltIn
 from robot.running.context import EXECUTION_CONTEXTS
 from robot.utils import escape
@@ -34,6 +35,12 @@ NAMED_RESULTS = (
     result_model.Keyword,
     *((result_model.Group,) if hasattr(result_model, 'Group') else ()),  # RF >= 7.2
 )
+# A named argument 'name=value'. An escaped '\\=' is no separator.
+NAMED_ARGUMENT = re.compile(r'(?P<name>[^=\\]+(?:\\.[^=\\]*)*=)(?P<value>.+)', re.DOTALL)
+VARIABLE_REFERENCE = re.compile(r'\$\{[\w ]+\}')
+# A complete cipher text: a SealedBox cipher has at least 48 bytes, i.e. 64 base64 characters.
+# Stricter than CryptoUtility.CIPHER_PATTERN, so that e.g. a literal 'crypt:' is no cipher text.
+CIPHER_TEXT = re.compile(r'crypt:[A-Za-z0-9+/]{64,}={0,2}')
 ASSIGNMENT_MESSAGE = re.compile(r'(?P<var>[$@&]\{[\w ]+\})\s*=\s*(?P<value>.*)')
 
 
@@ -45,6 +52,7 @@ def _escaped_forms(secret: str) -> set[str]:
     """The secret as it appears in logs: plain, in ``repr()`` of lists/dicts and as JSON."""
     return {
         secret,
+        escape(secret),  # decrypted keyword arguments (decrypt_on_use)
         repr(secret)[1:-1],
         json.dumps(secret)[1:-1],
         json.dumps(secret, ensure_ascii=False)[1:-1],
@@ -113,6 +121,39 @@ class CryptoLibrary:
     keywords, tests and suites (also on the console), documentation, tags and metadata.
     Escaped forms of a value, as in the ``repr`` of lists and dictionaries or in JSON, are
     concealed as well.
+
+    Decrypting on use
+    ~~~~~~~~~~~~~~~~~
+
+    With ``decrypt_on_use=True`` encrypted variables stay encrypted. A value is only decrypted at
+    the moment a keyword is called with it, so the plain text never ends up in a variable of the
+    suite or test, ``Log Variables`` or a variable that another suite can see.
+
+    **Only a complete argument value is decrypted:** a variable whose whole value is a cipher
+    text, or a literal cipher text, given as positional argument or as named argument that the
+    keyword accepts:
+
+    .. code :: robotframework
+
+        Login    ${PASSWORD}                  # decrypted
+        Login    password=${PASSWORD}         # decrypted, if Login has an argument "password"
+        Login    crypt:nkpEPOVKfOko3t04Xx...  # decrypted
+
+    **Not decrypted** (the keyword gets the cipher text):
+
+    - a cipher text inside a longer value: ``Bearer ${TOKEN}``, ``${USER}:${PASSWORD}``,
+      or ``token=${TOKEN}`` for a keyword without an argument ``token``
+    - list and dictionary variables or items: ``@{SECRETS}``, ``&{LOGIN}``, ``${LOGIN}[password]``
+    - extended variable syntax, e.g. ``${PASSWORD.strip()}``
+    - expressions: ``IF``/``WHILE`` conditions, ``Evaluate``, ``Should Be True``, ``${{ ... }}``
+    - ``VAR``, default values of user keyword arguments and keywords with embedded arguments
+    - the keywords of CryptoLibrary itself, e.g. ``Get Decrypted Text    ${PASSWORD}``
+
+    Keywords that run other keywords, e.g. ``Run Keyword`` or ``Wait Until Keyword Succeeds``,
+    get the decrypted value and pass it on. A keyword that gets a decrypted value can return it,
+    e.g. ``Set Variable``; such values are concealed in the logs like every decrypted value.
+    Together with ``variable_decryption=True``, variables are decrypted at suite and test start
+    as before, and cipher texts that come up later are decrypted on use.
 
     Known limitations:
 
@@ -184,6 +225,11 @@ class CryptoLibrary:
     +--------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------+
     | **key_path:**            | A path that defines where the key pair is stored physically.                                                                                             |
     |                          | Path needs to be an absolute path or relative to the current working directory.                                                                          |
+    +--------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------+
+    | **decrypt_on_use:**      | If set to ``True``, a keyword argument whose complete value is a cipher text is decrypted                                                                |
+    |                          | when the keyword is called, e.g. ``Login    ${PASSWORD}`` or ``password=${PASSWORD}``.                                                                   |
+    |                          | Variables stay encrypted. Works alone or together with ``variable_decryption``.                                                                          |
+    |                          | See `Decrypting on use` for what is not decrypted.                                                                                                       |
     +--------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------+
 
     |
@@ -296,7 +342,13 @@ class CryptoLibrary:
     ROBOT_LIBRARY_VERSION = __version__
     ROBOT_LISTENER_API_VERSION = 3
 
-    def __init__(self, password=None, variable_decryption=False, key_path=None):
+    def __init__(
+        self,
+        password: str | None = None,
+        variable_decryption: bool = False,
+        key_path: str | None = None,
+        decrypt_on_use: bool = False,
+    ):
         """
         +--------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------+
         | **password:**            | Password for private key can be given as argument. This should be stored as secret! Use environment variables instead of hard coding it here.            |
@@ -309,6 +361,11 @@ class CryptoLibrary:
         | **key_path:**            | A path that defines where the key pair is stored physically.                                                                                             |
         |                          | Path needs to be an absolute path or relative to the current working directory.                                                                          |
         +--------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------+
+        | **decrypt_on_use:**      | If set to ``True``, a keyword argument whose complete value is a cipher text is decrypted                                                                |
+        |                          | when the keyword is called, e.g. ``Login    ${PASSWORD}`` or ``password=${PASSWORD}``.                                                                   |
+        |                          | Variables stay encrypted. Works alone or together with ``variable_decryption``.                                                                          |
+        |                          | See `Decrypting on use` for what is not decrypted.                                                                                                       |
+        +--------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------+
         """
         self.ROBOT_LIBRARY_LISTENER = self
         self.value_list = []
@@ -317,11 +374,12 @@ class CryptoLibrary:
         self.crypto = CryptoUtility(key_path)
         self.original_log_level = 'INFO'
         self._logging_suppressed = False
-        self._reported_undecryptable = set()  # (variable name, cipher text)
+        self._reported_undecryptable = set()  # (label, cipher text) of reported failures
         self.disable_logging = False
         if password:
             self.crypto.password = password
         self.variable_decryption = variable_decryption
+        self.decrypt_on_use = decrypt_on_use
         self.builtin = BuiltIn()
         self._decrypt_variables_on_late_import()
 
@@ -398,6 +456,9 @@ class CryptoLibrary:
             ${plain_text}=    Get Decrypted Text    crypt:sZ2i7bIQDlsWKJVhBb+Dz4w=
 
         """
+        if self.decrypt_on_use and cipher_text in self.value_list:
+            # Already decrypted on use, e.g. by ``Run Keyword    Get Decrypted Text    ${X}``.
+            return cipher_text
         logger.info('Decrypting text and return value.')
         plaintext = self.crypto.decrypt_text(cipher_text)
         self._add_secret(plaintext)
@@ -436,6 +497,75 @@ class CryptoLibrary:
             if self._find_secret(self.builtin.get_variable_value(variable)):
                 result.assign[variable] = '***'
 
+    def _start_library_keyword(self, data, implementation, result):
+        if self.decrypt_on_use and not isinstance(implementation.owner.instance, CryptoLibrary):
+            data.args = self._decrypt_arguments(data.args, implementation.args)
+
+    def _start_user_keyword(self, data, implementation, result):
+        if self.decrypt_on_use:
+            data.args = self._decrypt_arguments(data.args, implementation.args)
+
+    def _decrypt_arguments(self, arguments, spec) -> tuple:
+        """Decrypts arguments whose complete value is a cipher text (#28).
+
+        An argument is a variable (``${name}``) or a literal cipher text, given positionally
+        or as ``name=value`` if the keyword accepts that named argument. Anything else, e.g.
+        a cipher text inside a longer value, is kept.
+        """
+        named = set(spec.positional_or_named) | set(spec.named_only)
+        return tuple(
+            self._argument_with_decrypted_value(argument, named, spec.var_named is not None)
+            for argument in arguments
+        )
+
+    def _argument_with_decrypted_value(self, argument, named: set, any_name: bool):
+        if not isinstance(argument, str):
+            return argument
+        candidates = [('', argument)]  # the whole argument first, e.g. 'crypt:...=='
+        match = NAMED_ARGUMENT.fullmatch(argument)
+        if match and (any_name or match.group('name')[:-1] in named):
+            candidates.append((match.group('name'), match.group('value')))
+        for name, text in candidates:
+            value = self._raw_variable_value(text) if VARIABLE_REFERENCE.fullmatch(text) else text
+            if isinstance(value, str) and CIPHER_TEXT.fullmatch(value):
+                label = text if text.startswith('$') else 'with a literal cipher text'
+                plain = self._decrypt_or_warn(value, f'Argument {label}')
+                if plain is None:
+                    return argument
+                # Robot Framework resolves the arguments after this listener: escape the plain
+                # text, so that it is never resolved or taken as a named argument (``a=b``).
+                return name + escape(plain)
+        return argument
+
+    def _decrypt_or_warn(self, cipher_text: str, label: str) -> str | None:
+        """Decrypts ``cipher_text``, or warns once per ``label`` and returns ``None``.
+
+        The warning names ``label`` (e.g. the variable), never the value.
+        """
+        if (label, cipher_text) in self._reported_undecryptable:
+            return None  # Already reported, e.g. at suite start (#23).
+        try:
+            plain = self.crypto.decrypt_text(cipher_text)
+        except PrivateKeyError:
+            raise  # The key cannot be loaded at all, e.g. a wrong password.
+        except (CryptoError, ValueError, TypeError) as error:
+            self._reported_undecryptable.add((label, cipher_text))
+            logger.warn(
+                f'{label} looks encrypted but could not be decrypted: '
+                f'{type(error).__name__}: {error}'
+            )
+            return None
+        self._add_secret(plain)
+        return plain
+
+    @staticmethod
+    def _raw_variable_value(reference: str) -> object:
+        """The value of ``${name}`` as it is stored, without resolving it again (#51)."""
+        try:
+            return EXECUTION_CONTEXTS.current.variables.current[reference]
+        except (AttributeError, KeyError, DataError):
+            return None
+
     def _end_keyword(self, data, result):
         self._conceal_result(result)
 
@@ -462,6 +592,10 @@ class CryptoLibrary:
         # Control structures only have deprecated ``name``/``tags`` attributes that warn in RF 7.
         if not isinstance(result, NAMED_RESULTS):
             return
+        args = getattr(result, 'args', None)
+        if args:
+            # Keywords run by other keywords, e.g. ``Run Keyword``, get decrypted arguments.
+            result.args = tuple(self._conceal(a) if isinstance(a, str) else a for a in args)
         for attribute in ('name', 'doc'):
             value = getattr(result, attribute, None)
             if isinstance(value, str) and value:
@@ -488,23 +622,11 @@ class CryptoLibrary:
                 # reference or an inline Python expression, e.g. a decrypted secret (#51).
                 value = variables[var]
                 if isinstance(value, str) and re.fullmatch(self.crypto.CIPHER_PATTERN, value):
-                    if (var, value) in self._reported_undecryptable:
-                        continue  # Already reported, e.g. at suite start (#23).
-                    try:
-                        plain = self.get_decrypted_text(value)
-                    except PrivateKeyError:
-                        raise  # The key cannot be loaded at all, e.g. a wrong password.
-                    except (CryptoError, ValueError, TypeError) as error:
-                        self._reported_undecryptable.add((var, value))
-                        # Never log the value, only the name of the variable.
-                        logger.warn(
-                            f'Variable {var} looks encrypted but could not be decrypted: '
-                            f'{type(error).__name__}: {error}'
-                        )
-                        continue
-                    # BuiltIn's Set ... Variable resolves the value again: escape it, so that
-                    # Robot Framework syntax in a secret is kept as it is (#51).
-                    set_scope_variable(var, escape(plain))
+                    plain = self._decrypt_or_warn(value, f'Variable {var}')
+                    if plain is not None:
+                        # BuiltIn's Set ... Variable resolves the value again: escape it, so
+                        # that Robot Framework syntax in a secret is kept as it is (#51).
+                        set_scope_variable(var, escape(plain))
 
     def _log_message(self, message):
         if self.value_list:

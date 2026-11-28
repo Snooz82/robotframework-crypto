@@ -922,3 +922,107 @@ def test_suppress_logging_twice_restores_original_level(robot_env):
         """)
     assert run.rc == 0, run.console
     assert 'visible again' in run.messages()
+
+
+class TestDecryptOnUse:
+    """GitHub #28: ``decrypt_on_use=True`` decrypts complete argument values only."""
+
+    ON_USE = (
+        'Library    CryptoLibrary    ${PASSWORD}    decrypt_on_use=True    key_path=${KEY_PATH}'
+    )
+
+    def test_literal_and_named_cipher_arguments(self, robot_env, key_store):
+        literal = key_store.encrypt_text(SECRET)
+        run = robot_env(f"""
+            *** Settings ***
+            {self.ON_USE}
+
+            *** Test Cases ***
+            Literal And Named
+                ${{decrypted}}    Set Variable    {literal}
+                Should Be True    $decrypted.startswith('crypt:') is False
+                Check    value=${{CIPHER}}
+                Check    value={literal}
+
+            *** Keywords ***
+            Check
+                [Arguments]    ${{value}}
+                Should Not Start With    ${{value}}    crypt:
+            """)
+        assert run.rc == 0, run.console
+        run.assert_no_leak()
+
+    def test_variables_stay_encrypted(self, robot_env):
+        run = robot_env(f"""
+            *** Settings ***
+            {self.ON_USE}
+
+            *** Test Cases ***
+            Stay Encrypted
+                Should Be True    $CIPHER.startswith('crypt:')
+                Should Be True    '${{CIPHER}}'.startswith('crypt:')
+            """)
+        assert run.rc == 0, run.console
+
+    def test_undecryptable_argument_is_kept_and_reported_once(self, robot_env):
+        run = robot_env(f"""
+            *** Settings ***
+            {self.ON_USE}
+
+            *** Variables ***
+            ${{BROKEN}}    crypt:{'A' * 80}
+
+            *** Test Cases ***
+            Broken
+                Should Start With    ${{BROKEN}}    crypt:
+                Should Start With    ${{BROKEN}}    crypt:
+            """)
+        assert run.rc == 0, run.console
+        warnings = [m.message for m in run.result.errors.messages if 'looks encrypted' in m.message]
+        assert len(warnings) == 1, warnings
+        assert warnings[0].startswith('Argument ${BROKEN} looks encrypted')
+
+    def test_undefined_variable_is_left_to_robot_framework(self, robot_env):
+        run = robot_env(f"""
+            *** Settings ***
+            {self.ON_USE}
+
+            *** Test Cases ***
+            Undefined
+                Log    ${{UNDEFINED}}
+            """)
+        assert run.test_message() == "Variable '${UNDEFINED}' not found."
+        assert 'Calling method' not in run.output
+
+    def test_wrong_password_is_reported(self, robot_env):
+        run = robot_env("""
+            *** Settings ***
+            Library    CryptoLibrary    wrong    decrypt_on_use=True    key_path=${KEY_PATH}
+
+            *** Test Cases ***
+            Wrong Password
+                Log    ${CIPHER}
+            """)
+        assert run.rc == 0, run.console  # reported as listener error, the test goes on
+        assert 'Wrong password' in run.output
+        run.assert_no_leak()
+
+    def test_disabled_by_default(self, robot_env):
+        run = robot_env(f"""
+            *** Settings ***
+            {LIBRARY}
+
+            *** Test Cases ***
+            Default
+                Should Start With    ${{CIPHER}}    crypt:
+            """)
+        assert run.rc == 0, run.console
+
+
+def test_init_arguments_are_typed():
+    from CryptoLibrary import CryptoLibrary
+
+    parameters = inspect.signature(CryptoLibrary.__init__).parameters
+    assert parameters['variable_decryption'].annotation is bool
+    assert parameters['decrypt_on_use'].annotation is bool
+    assert parameters['decrypt_on_use'].default is False
