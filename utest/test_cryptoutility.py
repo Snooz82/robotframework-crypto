@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 
 import pytest
-from nacl import exceptions
+from nacl import exceptions, pwhash
 from nacl.encoding import Base64Encoder
 from nacl.public import PrivateKey
 
@@ -453,3 +453,27 @@ class TestFilePermissions:
 )
 def test_decrypt_ignores_surrounding_whitespace(key_store, decorate):
     assert key_store.decrypt_text(decorate(key_store.encrypt_text('secret'))) == 'secret'
+
+
+def test_key_derivation_failure_is_not_reported_as_wrong_password(
+    key_store, make_crypto, password, monkeypatch
+):
+    """GitHub #19: libsodium fails e.g. when it cannot allocate the memory for argon2."""
+    from nacl import exceptions
+
+    from CryptoLibrary.utils import KeyDerivationError
+
+    def failing_kdf(*args, **kwargs):
+        raise exceptions.RuntimeError('Unexpected failure in key derivation')
+
+    cipher = key_store.encrypt_text('secret')
+    monkeypatch.setattr(pwhash.argon2i, 'kdf', failing_kdf)
+    with pytest.raises(KeyDerivationError) as error:
+        make_crypto(password).decrypt_text(cipher)
+    # Same exception types as in 0.4.2, where the nacl RuntimeError propagated.
+    assert isinstance(error.value, RuntimeError)
+    assert isinstance(error.value, exceptions.CryptoError)
+    message = str(error.value)
+    assert 'Wrong password' not in message
+    assert 'Unexpected failure in key derivation' in message
+    assert 'MiB' in message

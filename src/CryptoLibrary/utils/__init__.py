@@ -1,6 +1,7 @@
 from .cryptoutility import (
     CryptoUtility,
     InvalidPrivateKeyFileError,
+    KeyDerivationError,
     PrivateKeyError,
     PrivateKeyNotFoundError,
     WrongPasswordError,
@@ -9,6 +10,7 @@ from .cryptoutility import (
 __all__ = [
     'CryptoUtility',
     'InvalidPrivateKeyFileError',
+    'KeyDerivationError',
     'PrivateKeyError',
     'PrivateKeyNotFoundError',
     'WrongPasswordError',

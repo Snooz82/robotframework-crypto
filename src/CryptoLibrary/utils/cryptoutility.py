@@ -49,6 +49,13 @@ class InvalidPrivateKeyFileError(PrivateKeyError):
     """The private key file is not a valid private key store."""
 
 
+class KeyDerivationError(exceptions.RuntimeError):
+    """libsodium could not derive the key from the password, e.g. for lack of memory.
+
+    Inherits from ``nacl.exceptions.RuntimeError``, the error raised in this case before.
+    """
+
+
 class WrongPasswordError(PrivateKeyError):
     """The private key could not be decrypted with the given or saved password."""
 
@@ -327,6 +334,13 @@ class CryptoUtility:
             )
             decrypted = secret.SecretBox(secure_key).decrypt(encrypted)
             private_key = PrivateKey(decrypted)
+        except exceptions.RuntimeError as e:
+            # Must be handled before CryptoError, which is a base class of it.
+            raise KeyDerivationError(
+                f'{e}. Deriving the key for the private key {_describe(key_file)} needs '
+                f'{private_key_store["mem"] // 2**20} MiB of memory. Make sure that much memory '
+                'can be allocated, or set the key pair again on a machine where it works.'
+            ) from e
         except (ValueError, TypeError) as e:
             # nacl.exceptions.ValueError and binascii.Error are ValueErrors as well.
             print(e)
