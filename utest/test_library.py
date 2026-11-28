@@ -514,3 +514,83 @@ class TestFailureMessagesAreMasked:
         assert run.rc == 1
         assert SECRET not in run.console
         assert '*** != other' in run.console
+
+
+class TestSecretPattern:
+    def test_empty_concealed_text_does_not_break_masking(self, robot_env):
+        run = robot_env(f"""
+            *** Settings ***
+            {LIBRARY}
+
+            *** Test Cases ***
+            Empty
+                Conceal Text In Logs    ${{EMPTY}}
+                ${{plain}}    Get Decrypted Text    ${{CIPHER}}
+                Log    public text
+                Log    secret: ${{plain}}
+            """)
+        assert run.rc == 0, run.console
+        run.assert_no_leak()
+        messages = run.messages()
+        assert 'public text' in messages
+        assert 'secret: ***' in messages
+
+    def test_empty_decrypted_value_does_not_break_masking(self, robot_env, key_store):
+        run = robot_env(f"""
+            *** Settings ***
+            {LIBRARY}
+
+            *** Test Cases ***
+            Empty Secret
+                ${{empty}}    Get Decrypted Text    {key_store.encrypt_text('')}
+                Should Be Empty    ${{empty}}
+                Log    public text
+            """)
+        assert run.rc == 0, run.console
+        assert 'public text' in run.messages()
+
+    def test_longer_secret_is_masked_completely_when_it_contains_a_shorter_one(
+        self, robot_env, key_store
+    ):
+        run = robot_env(f"""
+            *** Settings ***
+            {LIBRARY}
+
+            *** Test Cases ***
+            Overlapping
+                ${{short}}    Get Decrypted Text    {key_store.encrypt_text('Pl41n')}
+                ${{long}}    Get Decrypted Text    ${{CIPHER}}
+                Log    long: ${{long}}
+            """)
+        assert run.rc == 0, run.console
+        assert 'long: ***' in run.messages()
+
+    def test_pattern_is_not_recompiled_for_every_message(self, key_path, monkeypatch):
+        import re
+
+        from CryptoLibrary import CryptoLibrary
+
+        library = CryptoLibrary(key_path=key_path)
+        library.conceal_text_in_logs('one')
+        compiled = []
+        original_compile = re.compile
+
+        def counting_compile(pattern, *args, **kwargs):
+            compiled.append(pattern)
+            return original_compile(pattern, *args, **kwargs)
+
+        monkeypatch.setattr(re, 'compile', counting_compile)
+        for _ in range(100):
+            assert library.secret_pattern.search('one')
+        assert len(compiled) <= 1
+        library.conceal_text_in_logs('two')
+        assert library.secret_pattern.search('two')
+        assert len(compiled) <= 2
+
+    def test_value_list_stays_a_public_list(self, key_path):
+        from CryptoLibrary import CryptoLibrary
+
+        library = CryptoLibrary(key_path=key_path)
+        library.conceal_text_in_logs('one')
+        library.value_list.append('appended directly')
+        assert library.secret_pattern.search('appended directly')
