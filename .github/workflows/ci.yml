@@ -70,7 +70,16 @@ jobs:
           fi
           python -m robot --version || true
       - name: Unit tests
+        # Fails if branch coverage drops below [tool.coverage.report] fail_under.
         run: invoke utest
+      - name: Coverage summary
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          {
+            echo "### Coverage · Py ${{ matrix.python }} · RF ${{ matrix.rf }} · ${{ matrix.os }}"
+            python -m coverage report --format=markdown
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Acceptance tests
         run: invoke atest
       - name: Upload results
