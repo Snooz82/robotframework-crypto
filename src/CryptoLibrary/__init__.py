@@ -24,7 +24,7 @@ from robot.running.context import EXECUTION_CONTEXTS
 from CryptoLibrary.__main__ import Encrypter
 from CryptoLibrary.utils import CryptoUtility, PrivateKeyError
 
-__version__ = '0.4.2'
+__version__ = '1.0.0.dev0'
 
 NEVER_MATCHING_PATTERN = re.compile(r'(?!)')
 NAMED_RESULTS = (
