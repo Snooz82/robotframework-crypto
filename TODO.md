@@ -83,7 +83,7 @@ Open bugs with a fix plan (details in the triage comment on each issue):
 - [x] #15 CLI asks "regenerate?" without an existing key pair and silently replaces one.
 - [x] #22 `variable_decryption` when imported with `Import Library` in Suite Setup.
 - [x] #23 remaining: the "could not be decrypted" warning is shown twice (suite + test start).
-- [ ] #29 CLI "Set key pair from string" should also accept the path of `private_key.json`.
+- [x] #29 CLI "Set key pair from string" should also accept the path of `private_key.json`.
 
 Fixed on this branch: #16, #18, #19 (message), #21, #23, #24, #33. To close with the release:
 #13 (Python 3.8 only), #28 (no TRACE leak).
