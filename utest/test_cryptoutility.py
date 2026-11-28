@@ -275,16 +275,52 @@ class TestErrorMessages:
         assert crypto.private_key_store in str(error.value)
         assert 'key_path' in str(error.value)
 
+    def test_missing_private_key_in_default_key_path_names_import_argument(
+        self, monkeypatch, tmp_path
+    ):
+        from CryptoLibrary.utils import PrivateKeyNotFoundError, cryptoutility
+
+        default = tmp_path / 'default_keys'
+        default.mkdir()
+        monkeypatch.setattr(cryptoutility, 'DEFAULT_KEY_PATH', str(default))
+        crypto = CryptoUtility()
+        with pytest.raises(PrivateKeyNotFoundError) as error:
+            crypto.import_private_key_from_file()
+        message = str(error.value)
+        assert 'default key path' in message
+        assert str(default) in message
+        assert "'key_path' argument" in message
+
     def test_missing_private_key_file_without_password(self, make_crypto):
         from CryptoLibrary.utils import PrivateKeyNotFoundError
 
         with pytest.raises(PrivateKeyNotFoundError):
             make_crypto().decrypt_text('crypt:AAAA')
 
-    def test_missing_private_key_file_import_returns_falsy(self, make_crypto, password):
-        assert not make_crypto(password).import_private_key_from_file()
+    @pytest.mark.parametrize('with_password', [True, False])
+    def test_missing_private_key_file_import_raises(self, make_crypto, password, with_password):
+        # 0.4.2 raised here as well (TypeError or 'No password found!'), now with a clear message.
+        from CryptoLibrary.utils import PrivateKeyNotFoundError
 
-    @pytest.mark.parametrize('content', ['{', '', '[]', '{"salt": "AAAA"}', 'not json'])
+        with pytest.raises(PrivateKeyNotFoundError):
+            make_crypto(password if with_password else None).import_private_key_from_file()
+
+    @pytest.mark.parametrize(
+        'content',
+        [
+            '{',
+            '',
+            '[]',
+            '{"salt": "AAAA"}',
+            'not json',
+            '{"private_key": "AAAA", "salt": "AAAA", "ops": "3", "mem": 8192}',
+            '{"private_key": "AAAA", "salt": "AAAA", "ops": 0, "mem": 8192}',
+            '{"private_key": "AAAA", "salt": "AAAA", "ops": 3, "mem": 1099511627776}',
+            '{"private_key": "AAAA", "salt": "short", "ops": 3, "mem": 8192}',
+            '{"private_key": "!!", "salt": "AAAAAAAAAAAAAAAAAAAAAA==", "ops": 3, "mem": 8192}',
+            '{"private_key": "AAAA", "salt": "AAAAAAAAAAAAAAAAAAAAAA==", "ops": 3, "mem": 8192}',
+        ],
+    )
     def test_corrupt_private_key_file(self, key_store, make_crypto, password, content):
         from CryptoLibrary.utils import InvalidPrivateKeyFileError
 
@@ -296,19 +332,56 @@ class TestErrorMessages:
         assert isinstance(error.value, AttributeError)
         assert key_store.private_key_store in str(error.value)
 
-    def test_corrupt_private_key_file_import_returns_falsy(self, key_store, make_crypto, password):
+    def test_corrupt_private_key_file_import_raises(self, key_store, make_crypto, password):
+        # 0.4.2 raised IndexError here, now with a clear message.
+        from CryptoLibrary.utils import InvalidPrivateKeyFileError
+
         with open(key_store.private_key_store, 'w', encoding='utf-8') as file:
             file.write('{')
-        assert not make_crypto(password).import_private_key_from_file()
+        with pytest.raises(InvalidPrivateKeyFileError):
+            make_crypto(password).import_private_key_from_file()
 
-    @pytest.mark.parametrize('content', ['a', '!!!', ''])
-    def test_corrupt_public_key_file(self, key_store, make_crypto, content):
+    def test_set_invalid_private_key_store_is_not_reported_as_wrong_password(
+        self, make_crypto, password
+    ):
+        from CryptoLibrary.utils import InvalidPrivateKeyFileError
+
+        store = '{"private_key": "AAAA", "salt": "AAAAAAAAAAAAAAAAAAAAAA==", "ops": 3, "mem": 8192}'
+        crypto = make_crypto(password)
+        assert not crypto.set_private_key(store)
+        assert isinstance(crypto.private_key_error, InvalidPrivateKeyFileError)
+        assert crypto.private_key_store not in str(crypto.private_key_error)
+
+    def test_set_private_key_with_wrong_password_names_no_file(self, private_key_json, tmp_path):
+        from CryptoLibrary.utils import WrongPasswordError
+
+        crypto = CryptoUtility(str(tmp_path / 'other'), password='wrong')
+        assert not crypto.set_private_key(private_key_json)
+        assert isinstance(crypto.private_key_error, WrongPasswordError)
+        assert crypto.private_key_store not in str(crypto.private_key_error)
+
+    def test_password_hash_file_without_hash_is_ignored(self, key_store, make_crypto):
+        with open(key_store.password_hash_file, 'w', encoding='utf-8') as file:
+            file.write('{"something": "else"}')
+        assert make_crypto().password is None
+
+    def test_undecodable_public_key_file(self, key_store, make_crypto):
         with open(key_store.public_key_file, 'w', encoding='utf-8') as file:
-            file.write(content)
+            file.write('a')
         crypto = make_crypto()
         assert crypto.import_public_key_from_file() is None
         with pytest.raises(AttributeError, match='No public key known'):
             crypto.encrypt_text('secret')
+
+    @pytest.mark.parametrize('content', ['!!!', ''])
+    def test_public_key_file_with_wrong_length_raises_value_error(
+        self, key_store, make_crypto, content
+    ):
+        # Same exception type as in 0.4.2.
+        with open(key_store.public_key_file, 'w', encoding='utf-8') as file:
+            file.write(content)
+        with pytest.raises(ValueError, match='32 bytes'):
+            make_crypto().import_public_key_from_file()
 
     def test_missing_password_message_is_kept(self, key_store, make_crypto):
         with pytest.raises(AttributeError, match=r'No password found! Password must be set ahead!'):
