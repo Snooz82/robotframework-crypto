@@ -123,3 +123,8 @@ dmypy.json
 CreatePiPWheel.bat
 src/CryptoLibrary/keys/
 results/
+
+# Key stores must never be committed (also throw-away keys created by tests or IDE tooling).
+private_key.json
+public_key.key
+password_hash.json
