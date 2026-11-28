@@ -317,6 +317,20 @@ class CryptoLibrary:
             if self._find_secret(self.builtin.get_variable_value(variable)):
                 result.assign[variable] = '***'
 
+    def _end_keyword(self, data, result):
+        self._conceal_status_message(result)
+
+    def _end_test(self, test, result):
+        self._conceal_status_message(result)
+
+    def _end_suite(self, suite, result):
+        self._conceal_status_message(result)
+
+    def _conceal_status_message(self, result):
+        """Failure messages are not log messages, so they must be concealed separately."""
+        if self.value_list and result.message:
+            result.message = self.secret_pattern.sub('***', result.message)
+
     def _decrypt_variable_in_scope(self, set_scope_variable):
         if self.variable_decryption:
             variables = self.builtin.get_variables()

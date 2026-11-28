@@ -417,3 +417,100 @@ def test_readme_matches_library_docstring():
     expected = inspect.cleandoc(CryptoLibrary.__doc__)
     expected = expected.replace('\\', '\\\\').replace('\\\\*', '\\*')
     assert readme.read_text(encoding='utf-8').strip() == expected.strip()
+
+
+class TestFailureMessagesAreMasked:
+    """Status messages of failing keywords, tests and suites must not reveal secrets (#18)."""
+
+    def test_failing_assertion(self, robot_env):
+        run = robot_env(f"""
+            *** Settings ***
+            {LIBRARY}
+
+            *** Test Cases ***
+            Compare
+                ${{plain}}    Get Decrypted Text    ${{CIPHER}}
+                Should Be Equal    ${{plain}}    other
+            """)
+        assert run.rc == 1
+        run.assert_no_leak()
+        assert next(iter(run.result.suite.all_tests)).message == '*** != other'
+
+    def test_fail_message(self, robot_env):
+        run = robot_env(f"""
+            *** Settings ***
+            {LIBRARY}
+
+            *** Test Cases ***
+            Fail With Secret
+                ${{plain}}    Get Decrypted Text    ${{CIPHER}}
+                Fail    message with ${{plain}} inside
+            """)
+        assert run.rc == 1
+        run.assert_no_leak()
+        assert next(iter(run.result.suite.all_tests)).message == 'message with *** inside'
+
+    def test_failure_in_user_keyword_and_teardown(self, robot_env):
+        run = robot_env(f"""
+            *** Settings ***
+            {LIBRARY}
+
+            *** Test Cases ***
+            Nested
+                ${{plain}}    Get Decrypted Text    ${{CIPHER}}
+                Set Test Variable    ${{SECRET}}    ${{plain}}
+                My Keyword    ${{plain}}
+                [Teardown]    Fail    teardown ${{SECRET}}
+
+            *** Keywords ***
+            My Keyword
+                [Arguments]    ${{value}}
+                Should Be Empty    ${{value}}
+            """)
+        assert run.rc == 1
+        run.assert_no_leak()
+
+    def test_suite_setup_failure(self, robot_env):
+        run = robot_env(f"""
+            *** Settings ***
+            {LIBRARY}
+            Suite Setup    Decrypt And Fail
+
+            *** Test Cases ***
+            Not Run
+                No Operation
+
+            *** Keywords ***
+            Decrypt And Fail
+                ${{plain}}    Get Decrypted Text    ${{CIPHER}}
+                Fail    setup ${{plain}}
+            """)
+        assert run.rc == 1
+        run.assert_no_leak()
+
+    def test_expected_error_is_still_matched(self, robot_env):
+        run = robot_env(f"""
+            *** Settings ***
+            {LIBRARY}
+
+            *** Test Cases ***
+            Expect Error
+                ${{plain}}    Get Decrypted Text    ${{CIPHER}}
+                Run Keyword And Expect Error    * != other    Should Be Equal    ${{plain}}    other
+            """)
+        assert run.rc == 0, run.console
+        run.assert_no_leak()
+
+    def test_console_output(self, robot_env):
+        run = robot_env(f"""
+            *** Settings ***
+            {LIBRARY}
+
+            *** Test Cases ***
+            Console
+                ${{plain}}    Get Decrypted Text    ${{CIPHER}}
+                Should Be Equal    ${{plain}}    other
+            """)
+        assert run.rc == 1
+        assert SECRET not in run.console
+        assert '*** != other' in run.console
