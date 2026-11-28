@@ -22,6 +22,29 @@ from nacl import hash as nacl_hash
 from nacl.encoding import Base64Encoder, RawEncoder
 from nacl.public import PrivateKey, PublicKey, SealedBox
 
+PRIVATE_KEY_STORE_FIELDS = ('private_key', 'salt', 'ops', 'mem')
+NO_PRIVATE_KEY_MESSAGE = 'No private key known or found in file. Generate private key first!'
+
+
+class PrivateKeyError(AttributeError):
+    """The private key could not be loaded.
+
+    Inherits from ``AttributeError``, the error CryptoLibrary raised in these cases before,
+    so existing error handling keeps working.
+    """
+
+
+class PrivateKeyNotFoundError(PrivateKeyError):
+    """There is no private key file in the key path."""
+
+
+class InvalidPrivateKeyFileError(PrivateKeyError):
+    """The private key file is not a valid private key store."""
+
+
+class WrongPasswordError(PrivateKeyError):
+    """The private key could not be decrypted with the given or saved password."""
+
 
 class CryptoUtility:
     PRIVATE_KEY_FILE = 'private_key.json'
@@ -40,6 +63,7 @@ class CryptoUtility:
         self.password = password
         self._password_hash = None
         self._key_path = None
+        self._private_key_error = None
         if not key_path:
             path = os.path.dirname(os.path.abspath(__file__))
             self.key_path = os.path.join(path, '../keys/')
@@ -52,8 +76,7 @@ class CryptoUtility:
             raise ValueError(f'key_path: "{self._key_path}" is not a valid directory!')
         if not os.access(self._key_path, os.W_OK | os.X_OK):
             raise PermissionError(
-                f'Permission Denied.'
-                f'key_path: "{self._key_path}" is not writeable or not executable.'
+                f'Permission Denied. key_path: "{self._key_path}" is not writeable or not executable.'
             )
         return self._key_path
 
@@ -68,7 +91,7 @@ class CryptoUtility:
             raise ValueError(f'key_path: "{key_path}" is not a valid directory!')
         if not os.access(key_path, os.W_OK | os.X_OK):
             raise PermissionError(
-                f'Permission Denied.key_path: "{key_path}" is not writeable or not executable.'
+                f'Permission Denied. key_path: "{key_path}" is not writeable or not executable.'
             )
         self._key_path = key_path
         self.private_key_store = os.path.join(self.key_path, self.PRIVATE_KEY_FILE)
@@ -111,7 +134,7 @@ class CryptoUtility:
         except Exception as e:
             if not silent:
                 print(f'Opening file: {file_path}')
-                print(e.args[1])
+                print(e)
 
     def _read_bytes_as_b64_from_file(self, file_path, silent=False):
         try:
@@ -120,7 +143,7 @@ class CryptoUtility:
         except Exception as e:
             if not silent:
                 print(f'Opening file: {file_path}')
-                print(e.args[1])
+                print(e)
 
     def delete_password_hash_file(self):
         with suppress(FileNotFoundError):
@@ -167,7 +190,7 @@ class CryptoUtility:
     def import_public_key_from_file(self):
         try:
             self.public_key = PublicKey(self._read_bytes_as_b64_from_file(self.public_key_file))
-        except exceptions.TypeError as e:
+        except (exceptions.TypeError, exceptions.ValueError) as e:
             print(e)
         if self.public_key:
             return self._base64(self.public_key._public_key)
@@ -198,8 +221,32 @@ class CryptoUtility:
         return self._write_dict_as_json_file(private_key_store, self.private_key_store)
 
     def import_private_key_from_file(self):
+        """Loads the private key. Returns ``True`` on success and ``None`` otherwise.
+
+        The reason of a failure is raised by ``decrypt_text``.
+        """
+        self._private_key_error = None
+        file_path = os.path.abspath(self.private_key_store)
+        if not os.path.isfile(file_path):
+            self._private_key_error = PrivateKeyNotFoundError(
+                f'{NO_PRIVATE_KEY_MESSAGE} Private key file "{file_path}" does not exist. '
+                'Check the key_path or generate a key pair.'
+            )
+            return None
         private_key_store = self._read_dict_from_json_file(self.private_key_store)
+        if not self._is_valid_private_key_store(private_key_store):
+            self._private_key_error = InvalidPrivateKeyFileError(
+                f'{NO_PRIVATE_KEY_MESSAGE} Private key file "{file_path}" is not a valid '
+                'private key store. Generate or set the key pair again.'
+            )
+            return None
         return self._decrypt_and_set_private_key(private_key_store)
+
+    @staticmethod
+    def _is_valid_private_key_store(private_key_store) -> bool:
+        return isinstance(private_key_store, dict) and all(
+            field in private_key_store for field in PRIVATE_KEY_STORE_FIELDS
+        )
 
     def _encrypt_private_key(self, secure_key):
         box = secret.SecretBox(secure_key)
@@ -223,6 +270,13 @@ class CryptoUtility:
             return True
         except Exception as e:
             print(e)
+            source = os.path.abspath(self.private_key_store) if self.private_key_store else None
+            self._private_key_error = WrongPasswordError(
+                f'{NO_PRIVATE_KEY_MESSAGE} Wrong password: the private key '
+                f'{f"in {source!r} " if source else ""}could not be decrypted. Check the password '
+                'given to CryptoLibrary or the saved password (password_hash.json).'
+            )
+            return None
 
     def encrypt_text(self, text: str):
         if not self.public_key:
@@ -237,9 +291,7 @@ class CryptoUtility:
         if not self.private_key:
             self.import_private_key_from_file()
         if not self.private_key:
-            raise AttributeError(
-                'No private key known or found in file. Generate private key first!'
-            )
+            raise self._private_key_error or AttributeError(NO_PRIVATE_KEY_MESSAGE)
         unseal_box = SealedBox(self.private_key)
         if re.fullmatch(self.CIPHER_PATTERN, cipher_text):
             cipher_text = re.search(self.CIPHER_PATTERN, cipher_text).group(1)

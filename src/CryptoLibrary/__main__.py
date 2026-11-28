@@ -235,7 +235,7 @@ class Encrypter:
                 print(f'key_path: "{key_path}" is not a valid directory!')
             elif not os.access(key_path, os.W_OK | os.X_OK):
                 print(
-                    f'Permission Denied.key_path: "{key_path}" is not writeable or not executable.'
+                    f'Permission Denied. key_path: "{key_path}" is not writeable or not executable.'
                 )
             self.key_path = key_path
         self.configure_key_pair()

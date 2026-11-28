@@ -248,3 +248,73 @@ class TestEncryptDecrypt:
 
     def test_cipher_pattern(self):
         assert CryptoUtility.CIPHER_PATTERN == '^crypt:(.*)'
+
+
+class TestErrorMessages:
+    """Errors must name the real cause (#16, #24, #33) and keep the old exception types."""
+
+    def test_wrong_password(self, key_store, make_crypto, password):
+        from CryptoLibrary.utils import WrongPasswordError
+
+        cipher = key_store.encrypt_text('secret')
+        with pytest.raises(WrongPasswordError, match=r'[Ww]rong password') as error:
+            make_crypto(password + 'wrong').decrypt_text(cipher)
+        assert isinstance(error.value, AttributeError)
+        assert key_store.private_key_store in str(error.value)
+
+    def test_import_with_wrong_password_still_returns_falsy(self, key_store, make_crypto):
+        assert not make_crypto('wrong').import_private_key_from_file()
+
+    def test_missing_private_key_file_with_password(self, make_crypto, password, key_path):
+        from CryptoLibrary.utils import PrivateKeyNotFoundError
+
+        crypto = make_crypto(password)
+        with pytest.raises(PrivateKeyNotFoundError, match='No private key known') as error:
+            crypto.decrypt_text('crypt:AAAA')
+        assert isinstance(error.value, AttributeError)
+        assert crypto.private_key_store in str(error.value)
+        assert 'key_path' in str(error.value)
+
+    def test_missing_private_key_file_without_password(self, make_crypto):
+        from CryptoLibrary.utils import PrivateKeyNotFoundError
+
+        with pytest.raises(PrivateKeyNotFoundError):
+            make_crypto().decrypt_text('crypt:AAAA')
+
+    def test_missing_private_key_file_import_returns_falsy(self, make_crypto, password):
+        assert not make_crypto(password).import_private_key_from_file()
+
+    @pytest.mark.parametrize('content', ['{', '', '[]', '{"salt": "AAAA"}', 'not json'])
+    def test_corrupt_private_key_file(self, key_store, make_crypto, password, content):
+        from CryptoLibrary.utils import InvalidPrivateKeyFileError
+
+        cipher = key_store.encrypt_text('secret')
+        with open(key_store.private_key_store, 'w', encoding='utf-8') as file:
+            file.write(content)
+        with pytest.raises(InvalidPrivateKeyFileError) as error:
+            make_crypto(password).decrypt_text(cipher)
+        assert isinstance(error.value, AttributeError)
+        assert key_store.private_key_store in str(error.value)
+
+    def test_corrupt_private_key_file_import_returns_falsy(self, key_store, make_crypto, password):
+        with open(key_store.private_key_store, 'w', encoding='utf-8') as file:
+            file.write('{')
+        assert not make_crypto(password).import_private_key_from_file()
+
+    @pytest.mark.parametrize('content', ['a', '!!!', ''])
+    def test_corrupt_public_key_file(self, key_store, make_crypto, content):
+        with open(key_store.public_key_file, 'w', encoding='utf-8') as file:
+            file.write(content)
+        crypto = make_crypto()
+        assert crypto.import_public_key_from_file() is None
+        with pytest.raises(AttributeError, match='No public key known'):
+            crypto.encrypt_text('secret')
+
+    def test_missing_password_message_is_kept(self, key_store, make_crypto):
+        with pytest.raises(AttributeError, match=r'No password found! Password must be set ahead!'):
+            make_crypto().decrypt_text(key_store.encrypt_text('secret'))
+
+    def test_permission_error_message(self, key_path, monkeypatch):
+        monkeypatch.setattr(os, 'access', lambda path, mode: False)
+        with pytest.raises(PermissionError, match=r'Permission Denied\. key_path: '):
+            CryptoUtility(key_path)
