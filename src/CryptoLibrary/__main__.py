@@ -18,7 +18,7 @@ from questionary import Style
 from questionary import print as qprint
 from questionary import prompt as qprompt
 
-from CryptoLibrary.utils import CryptoUtility
+from CryptoLibrary.utils import CryptoUtility, PrivateKeyError
 
 custom_style_fancy = Style(
     [
@@ -37,7 +37,11 @@ custom_style_fancy = Style(
 
 
 def prompt(questions):
-    return qprompt(questions, style=custom_style_fancy)
+    answer = qprompt(questions, style=custom_style_fancy)
+    if not answer:
+        # questionary returns an empty answer when the user presses Ctrl+C.
+        raise KeyboardInterrupt
+    return answer
 
 
 __version__ = '0.0.3'
@@ -48,7 +52,10 @@ class Encrypter:
         self.key_path = None
 
     def main(self):
-        self.main_menu()
+        try:
+            self.main_menu()
+        except KeyboardInterrupt:
+            print('Bye Bye...')
 
     def main_menu(self):
         questions = [
@@ -109,8 +116,11 @@ class Encrypter:
             input_pwd = prompt(input_password)
             crypto.password = input_pwd['password']
         print(' Decrypting...', end='\r')
-        crypto.import_private_key_from_file()
-        password = crypto.decrypt_text(answer['cipher_text'])
+        try:
+            password = crypto.decrypt_text(answer['cipher_text'])
+        except Exception as e:
+            print(f'Could not decrypt: {e}')
+            return
         qprint('Your password is:', style='#06c8ff', flush=True)
         qprint(f'\n{password}\n', style='bold #06c8ff')
 
@@ -332,7 +342,12 @@ class Encrypter:
         if not crypto.password:
             input_pwd = prompt(input_password)
             crypto.password = input_pwd['password']
-            if crypto.import_private_key_from_file():
+            try:
+                imported = crypto.import_private_key_from_file()
+            except PrivateKeyError as e:
+                print(e)
+                imported = None
+            if imported:
                 crypto.export_password_hash_to_file()
                 print('Saved password successfully!')
             else:

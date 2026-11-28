@@ -10,6 +10,8 @@ from nacl import pwhash
 from CryptoLibrary.utils import CryptoUtility
 
 PASSWORD = 'Sup3r$ecret-test-p4ssword'
+CANCEL: dict[str, str] = {}
+"""Scripted answer for Ctrl+C: questionary returns an empty dict then."""
 
 
 @pytest.fixture(autouse=True)
@@ -21,6 +23,11 @@ def fast_kdf(monkeypatch: pytest.MonkeyPatch) -> None:
     """
     monkeypatch.setattr(pwhash.argon2id, 'OPSLIMIT_MODERATE', pwhash.argon2i.OPSLIMIT_MIN)
     monkeypatch.setattr(pwhash.argon2id, 'MEMLIMIT_MODERATE', pwhash.argon2i.MEMLIMIT_MIN)
+
+
+@pytest.fixture
+def cancel() -> dict[str, str]:
+    return CANCEL
 
 
 @pytest.fixture
@@ -82,6 +89,9 @@ class ScriptedPrompt:
             raise AssertionError(f'Unexpected prompt: {[q["message"] for q in questions]}')
         scripted = self.answers.pop(0)
         result: dict[str, str] = {}
+        if scripted is CANCEL:
+            self.asked.append([q['name'] for q in questions])
+            return result
         self.asked.append([q['name'] for q in questions])
         for question in questions:
             when = question.get('when')

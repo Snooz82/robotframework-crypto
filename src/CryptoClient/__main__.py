@@ -35,9 +35,20 @@ custom_style_fancy = Style(
 __version__ = '0.0.3'
 
 
+def _ask(questions):
+    answer = prompt(questions, style=custom_style_fancy)
+    if not answer:
+        # questionary returns an empty answer when the user presses Ctrl+C.
+        raise KeyboardInterrupt
+    return answer
+
+
 class Encrypter:
     def main(self):
-        self.main_menu()
+        try:
+            self.main_menu()
+        except KeyboardInterrupt:
+            qprint('Bye Bye...')
 
     def main_menu(self):
         questions = [
@@ -49,13 +60,13 @@ class Encrypter:
                 'filter': lambda val: val.lower(),
             }
         ]
-        answer = prompt(questions, style=custom_style_fancy)
+        answer = _ask(questions)
         while answer['questions'] != 'quit':
             if answer['questions'] == 'encrypt':
                 self.encrypt()
             elif answer['questions'] == 'open config':
                 self.configure_public_key()
-            answer = prompt(questions, style=custom_style_fancy)
+            answer = _ask(questions)
         qprint('Bye Bye...')
 
     def encrypt(self):  # 1
@@ -70,7 +81,7 @@ class Encrypter:
         if not crypto.import_public_key_from_file():
             qprint('No public Key found!')
         else:
-            answer = prompt(questions, style=custom_style_fancy)
+            answer = _ask(questions)
             qprint('Encrypted password: (use incl. "crypt:")\n')
             cipher_text = crypto.encrypt_text(answer['password'])
             qprint(f'{cipher_text}\n', style='bold blink #06c8ff')
@@ -90,7 +101,7 @@ class Encrypter:
                 'filter': lambda val: val.lower(),
             }
         ]
-        answer = prompt(questions, style=custom_style_fancy)
+        answer = _ask(questions)
         if answer['questions'] == 'Get public key from string'.lower():
             self.get_public_key()
         elif answer['questions'] == 'Set public key from string'.lower():
@@ -110,7 +121,7 @@ class Encrypter:
             }
         ]
         crypto = CryptoUtility()
-        answer = prompt(questions, style=custom_style_fancy)
+        answer = _ask(questions)
         if answer['public_key'] != '':
             try:
                 crypto.set_public_key(answer['public_key'])
@@ -129,7 +140,7 @@ class Encrypter:
                 'filter': lambda val: val.lower(),
             }
         ]
-        answer = prompt(delete_password, style=custom_style_fancy)
+        answer = _ask(delete_password)
         if answer['delete_public'] == 'yes':
             crypto = CryptoUtility()
             if crypto.delete_public_key_file():
