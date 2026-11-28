@@ -22,8 +22,13 @@ from nacl import hash as nacl_hash
 from nacl.encoding import Base64Encoder, RawEncoder
 from nacl.public import PrivateKey, PublicKey, SealedBox
 
-PRIVATE_KEY_STORE_FIELDS = ('private_key', 'salt', 'ops', 'mem')
+DEFAULT_KEY_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../keys/')
 NO_PRIVATE_KEY_MESSAGE = 'No private key known or found in file. Generate private key first!'
+# Upper bounds for the argon2 parameters read from private_key.json, so that a manipulated file
+# cannot make the key derivation exhaust memory or CPU. CryptoLibrary itself writes the
+# "moderate" values (3 / 256 MiB).
+MAX_OPSLIMIT = 4 * pwhash.argon2i.OPSLIMIT_SENSITIVE
+MAX_MEMLIMIT = max(pwhash.argon2i.MEMLIMIT_SENSITIVE, pwhash.argon2id.MEMLIMIT_SENSITIVE)
 
 
 class PrivateKeyError(AttributeError):
@@ -46,6 +51,10 @@ class WrongPasswordError(PrivateKeyError):
     """The private key could not be decrypted with the given or saved password."""
 
 
+def _describe(source: str | None) -> str:
+    return f'in "{source}"' if source else 'in the given private key store'
+
+
 class CryptoUtility:
     PRIVATE_KEY_FILE = 'private_key.json'
     PUBLIC_KEY_FILE = 'public_key.key'
@@ -65,8 +74,7 @@ class CryptoUtility:
         self._key_path = None
         self._private_key_error = None
         if not key_path:
-            path = os.path.dirname(os.path.abspath(__file__))
-            self.key_path = os.path.join(path, '../keys/')
+            self.key_path = DEFAULT_KEY_PATH
         else:
             self.key_path = key_path
 
@@ -182,7 +190,7 @@ class CryptoUtility:
         if not self.key_path:
             raise ValueError('No valid path found.')
         file_content = self._read_dict_from_json_file(self.password_hash_file, silent)
-        if isinstance(file_content, dict):
+        if isinstance(file_content, dict) and isinstance(file_content.get('password_hash'), str):
             self._password_hash = file_content['password_hash']
             return True
         return False
@@ -195,7 +203,7 @@ class CryptoUtility:
     def import_public_key_from_file(self):
         try:
             self.public_key = PublicKey(self._read_bytes_as_b64_from_file(self.public_key_file))
-        except (exceptions.TypeError, exceptions.ValueError) as e:
+        except exceptions.TypeError as e:
             print(e)
         if self.public_key:
             return self._base64(self.public_key._public_key)
@@ -226,62 +234,104 @@ class CryptoUtility:
         return self._write_dict_as_json_file(private_key_store, self.private_key_store)
 
     def import_private_key_from_file(self):
-        """Loads the private key. Returns ``True`` on success and ``None`` otherwise.
+        """Loads the private key from ``private_key.json`` in the key path.
 
-        The reason of a failure is raised by ``decrypt_text``.
+        Returns ``True`` on success and ``None`` if the password is wrong. Raises
+        ``PrivateKeyNotFoundError`` if the file does not exist and
+        ``InvalidPrivateKeyFileError`` if it is not a valid private key store.
         """
         self._private_key_error = None
         file_path = os.path.abspath(self.private_key_store)
         if not os.path.isfile(file_path):
-            self._private_key_error = PrivateKeyNotFoundError(
+            raise PrivateKeyNotFoundError(
                 f'{NO_PRIVATE_KEY_MESSAGE} Private key file "{file_path}" does not exist. '
-                'Check the key_path or generate a key pair.'
+                + self._key_path_hint()
             )
-            return None
         private_key_store = self._read_dict_from_json_file(self.private_key_store)
-        if not self._is_valid_private_key_store(private_key_store):
-            self._private_key_error = InvalidPrivateKeyFileError(
-                f'{NO_PRIVATE_KEY_MESSAGE} Private key file "{file_path}" is not a valid '
-                'private key store. Generate or set the key pair again.'
+        result = self._decrypt_and_set_private_key(private_key_store, file_path)
+        if isinstance(self._private_key_error, InvalidPrivateKeyFileError):
+            raise self._private_key_error
+        return result
+
+    def _key_path_hint(self) -> str:
+        if os.path.abspath(self._key_path) == os.path.abspath(DEFAULT_KEY_PATH):
+            return (
+                'This is the default key path. If your keys are stored somewhere else, set the '
+                "'key_path' argument when importing CryptoLibrary."
             )
-            return None
-        return self._decrypt_and_set_private_key(private_key_store)
+        return "Check the 'key_path' argument or generate a key pair."
 
     @staticmethod
-    def _is_valid_private_key_store(private_key_store) -> bool:
-        return isinstance(private_key_store, dict) and all(
-            field in private_key_store for field in PRIVATE_KEY_STORE_FIELDS
+    def _private_key_store_problem(private_key_store) -> str | None:
+        """Returns why ``private_key_store`` is not usable, ``None`` if it looks valid."""
+        if not isinstance(private_key_store, dict):
+            return 'no JSON object'
+        missing = [
+            field
+            for field in ('private_key', 'salt', 'ops', 'mem')
+            if field not in private_key_store
+        ]
+        if missing:
+            return f'missing {", ".join(missing)}'
+        ops, mem = private_key_store['ops'], private_key_store['mem']
+        if type(ops) is not int or not pwhash.argon2i.OPSLIMIT_MIN <= ops <= MAX_OPSLIMIT:
+            return f'invalid ops: {ops!r}'
+        if type(mem) is not int or not pwhash.argon2i.MEMLIMIT_MIN <= mem <= MAX_MEMLIMIT:
+            return f'invalid mem: {mem!r}'
+        if not all(isinstance(private_key_store[f], str) for f in ('private_key', 'salt')):
+            return 'private_key and salt must be strings'
+        return None
+
+    def _invalid_store(self, reason: str, source: str | None) -> None:
+        self._private_key_error = InvalidPrivateKeyFileError(
+            f'{NO_PRIVATE_KEY_MESSAGE} Not a valid private key store {_describe(source)} '
+            f'({reason}). Generate or set the key pair again.'
+        )
+
+    def _wrong_password(self, source: str | None) -> None:
+        self._private_key_error = WrongPasswordError(
+            f'{NO_PRIVATE_KEY_MESSAGE} Wrong password: the private key {_describe(source)} could '
+            'not be decrypted. Check the password given to CryptoLibrary or the saved password '
+            '(password_hash.json).'
         )
 
     def _encrypt_private_key(self, secure_key):
         box = secret.SecretBox(secure_key)
         return self._base64(box.encrypt(self.private_key._private_key))
 
-    def _decrypt_and_set_private_key(self, private_key_store):
+    def _decrypt_and_set_private_key(self, private_key_store, source=None):
+        """Returns ``True`` on success, otherwise ``None`` and sets ``private_key_error``."""
+        self._private_key_error = None
+        problem = self._private_key_store_problem(private_key_store)
+        if problem:
+            self._invalid_store(problem, source)
+            return None
         if not self.password:
             raise AttributeError('No password found! Password must be set ahead!')
-        secure_key = pwhash.argon2i.kdf(
-            secret.SecretBox.KEY_SIZE,
-            Base64Encoder.decode(self.password),
-            Base64Encoder.decode(private_key_store['salt']),
-            opslimit=private_key_store['ops'],
-            memlimit=private_key_store['mem'],
-        )
-        encrypted = Base64Encoder.decode(private_key_store['private_key'])
-        box = secret.SecretBox(secure_key)
         try:
-            self.private_key = PrivateKey(box.decrypt(encrypted))
-            self.public_key = self.private_key.public_key
-            return True
-        except Exception as e:
-            print(e)
-            source = os.path.abspath(self.private_key_store) if self.private_key_store else None
-            self._private_key_error = WrongPasswordError(
-                f'{NO_PRIVATE_KEY_MESSAGE} Wrong password: the private key '
-                f'{f"in {source!r} " if source else ""}could not be decrypted. Check the password '
-                'given to CryptoLibrary or the saved password (password_hash.json).'
+            salt = Base64Encoder.decode(private_key_store['salt'])
+            encrypted = Base64Encoder.decode(private_key_store['private_key'])
+            secure_key = pwhash.argon2i.kdf(
+                secret.SecretBox.KEY_SIZE,
+                Base64Encoder.decode(self.password),
+                salt,
+                opslimit=private_key_store['ops'],
+                memlimit=private_key_store['mem'],
             )
+            decrypted = secret.SecretBox(secure_key).decrypt(encrypted)
+            private_key = PrivateKey(decrypted)
+        except (ValueError, TypeError) as e:
+            # nacl.exceptions.ValueError and binascii.Error are ValueErrors as well.
+            print(e)
+            self._invalid_store(str(e), source)
             return None
+        except exceptions.CryptoError as e:
+            print(e)
+            self._wrong_password(source)
+            return None
+        self.private_key = private_key
+        self.public_key = private_key.public_key
+        return True
 
     def encrypt_text(self, text: str):
         if not self.public_key:
