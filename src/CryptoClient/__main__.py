@@ -16,6 +16,7 @@ from questionary import Style, prompt
 from questionary import print as qprint
 
 from CryptoLibrary.utils import CryptoUtility
+from CryptoLibrary.version import __version__  # noqa: F401 (public)
 
 custom_style_fancy = Style(
     [
@@ -31,8 +32,6 @@ custom_style_fancy = Style(
         ('disabled', '#858585 italic'),
     ]
 )
-
-__version__ = '0.0.3'
 
 
 def _ask(questions):

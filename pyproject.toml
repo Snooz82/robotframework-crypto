@@ -73,7 +73,7 @@ dev = [
 # --- Build ------------------------------------------------------------------------------------
 
 [tool.hatch.version]
-path = "src/CryptoLibrary/__init__.py"
+path = "src/CryptoLibrary/version.py"
 
 [tool.hatch.build]
 # Never ship a local key store, even if it is not ignored by git.

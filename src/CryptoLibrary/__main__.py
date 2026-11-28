@@ -21,6 +21,7 @@ from questionary import prompt as qprompt
 
 from CryptoLibrary.utils import CryptoUtility, PrivateKeyError
 from CryptoLibrary.utils.cryptoutility import PRIVATE_DIRECTORY_MODE, check_key_path
+from CryptoLibrary.version import __version__  # noqa: F401 (public)
 
 custom_style_fancy = Style(
     [
@@ -44,9 +45,6 @@ def prompt(questions):
         # questionary returns an empty answer when the user presses Ctrl+C.
         raise KeyboardInterrupt
     return answer
-
-
-__version__ = '0.0.3'
 
 
 def _private_key_json_from_input(user_input: str) -> tuple[str | None, str | None]:
