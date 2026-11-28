@@ -15,12 +15,13 @@
 import json
 import re
 
+from nacl.exceptions import CryptoError
 from robot import result as result_model
 from robot.api import logger
 from robot.libraries.BuiltIn import BuiltIn
 
 from CryptoLibrary.__main__ import Encrypter
-from CryptoLibrary.utils import CryptoUtility
+from CryptoLibrary.utils import CryptoUtility, PrivateKeyError
 
 __version__ = '0.4.2'
 
@@ -412,7 +413,17 @@ class CryptoLibrary:
             for var in variables:
                 value = self.builtin.get_variable_value(var)
                 if isinstance(value, str) and re.fullmatch(self.crypto.CIPHER_PATTERN, value):
-                    plain = self.get_decrypted_text(value)
+                    try:
+                        plain = self.get_decrypted_text(value)
+                    except PrivateKeyError:
+                        raise  # The key cannot be loaded at all, e.g. a wrong password.
+                    except (CryptoError, ValueError, TypeError) as error:
+                        # Never log the value, only the name of the variable.
+                        logger.warn(
+                            f'Variable {var} looks encrypted but could not be decrypted: '
+                            f'{type(error).__name__}: {error}'
+                        )
+                        continue
                     set_scope_variable(var, plain)
 
     def _log_message(self, message):

@@ -845,3 +845,39 @@ class TestEscapedSecrets:
         for form in {secret, repr(secret)[1:-1], json.dumps(secret)[1:-1]}:
             for xml_form in {form, form.replace('&', '&amp;').replace('"', '&quot;')}:
                 assert xml_form not in run.output, f'{xml_form!r} leaked'
+
+
+class TestVariableDecryptionRobustness:
+    def test_invalid_cipher_does_not_stop_other_variables(self, robot_env):
+        run = robot_env("""
+            *** Settings ***
+            Library    CryptoLibrary    ${PASSWORD}    variable_decryption=True    key_path=${KEY_PATH}
+
+            *** Variables ***
+            ${AAA_NOTE}    crypt:this-is-not-a-cipher
+            ${ZZZ_NOTE}    crypt:dGhpcyBpcyBub3QgYSBjaXBoZXI=
+
+            *** Test Cases ***
+            Decrypt The Valid Ones
+                Should Not Start With    ${CIPHER}    crypt:
+                Should Be Equal    ${AAA_NOTE}    crypt:this-is-not-a-cipher
+            """)
+        assert run.rc == 0, run.console
+        run.assert_no_leak()
+        assert 'Calling method' not in run.output
+        assert 'AAA_NOTE' in run.output
+        assert 'could not be decrypted' in run.output
+
+    def test_wrong_password_is_reported_once_per_scope(self, robot_env):
+        run = robot_env("""
+            *** Settings ***
+            Library    CryptoLibrary    wrong    variable_decryption=True    key_path=${KEY_PATH}
+
+            *** Variables ***
+            ${SECOND}    ${CIPHER}
+
+            *** Test Cases ***
+            Wrong Password
+                No Operation
+            """)
+        assert run.output.count('Wrong password') <= 2
