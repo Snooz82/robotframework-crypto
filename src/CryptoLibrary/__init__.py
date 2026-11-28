@@ -281,7 +281,7 @@ class CryptoLibrary:
         """
         self.ROBOT_LIBRARY_LISTENER = self
         self.value_list = []
-        self._secret_pattern_source = None
+        self._secret_pattern_values = None
         self._secret_pattern = NEVER_MATCHING_PATTERN
         self.crypto = CryptoUtility(key_path)
         self.original_log_level = 'INFO'
@@ -300,10 +300,10 @@ class CryptoLibrary:
         they would match everywhere, and longer values come first, so that a value that
         contains a shorter one is concealed completely.
         """
-        source = tuple(self.value_list)
-        if source != self._secret_pattern_source:
+        values = tuple(self.value_list)
+        if values != self._secret_pattern_values:
             secrets = sorted(
-                {form for value in source for form in _escaped_forms(str(value)) if form},
+                {form for value in values for form in _escaped_forms(str(value)) if form},
                 key=len,
                 reverse=True,
             )
@@ -312,7 +312,7 @@ class CryptoLibrary:
                 if secrets
                 else NEVER_MATCHING_PATTERN
             )
-            self._secret_pattern_source = source
+            self._secret_pattern_values = values
         return self._secret_pattern
 
     def conceal_text_in_logs(self, text):

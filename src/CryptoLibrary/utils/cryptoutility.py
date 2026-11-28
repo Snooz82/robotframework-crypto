@@ -63,8 +63,8 @@ def check_key_path(key_path) -> None:
         )
 
 
-def _describe(source: str | None) -> str:
-    return f'in "{source}"' if source else 'in the given private key store'
+def _describe(key_file: str | None) -> str:
+    return f'in "{key_file}"' if key_file else 'in the given private key store'
 
 
 class CryptoUtility:
@@ -289,15 +289,15 @@ class CryptoUtility:
             return 'private_key and salt must be strings'
         return None
 
-    def _invalid_store(self, reason: str, source: str | None) -> None:
+    def _invalid_store(self, reason: str, key_file: str | None) -> None:
         self._private_key_error = InvalidPrivateKeyFileError(
-            f'{NO_PRIVATE_KEY_MESSAGE} Not a valid private key store {_describe(source)} '
+            f'{NO_PRIVATE_KEY_MESSAGE} Not a valid private key store {_describe(key_file)} '
             f'({reason}). Generate or set the key pair again.'
         )
 
-    def _wrong_password(self, source: str | None) -> None:
+    def _wrong_password(self, key_file: str | None) -> None:
         self._private_key_error = WrongPasswordError(
-            f'{NO_PRIVATE_KEY_MESSAGE} Wrong password: the private key {_describe(source)} could '
+            f'{NO_PRIVATE_KEY_MESSAGE} Wrong password: the private key {_describe(key_file)} could '
             'not be decrypted. Check the password given to CryptoLibrary or the saved password '
             '(password_hash.json).'
         )
@@ -306,12 +306,12 @@ class CryptoUtility:
         box = secret.SecretBox(secure_key)
         return self._base64(box.encrypt(self.private_key._private_key))
 
-    def _decrypt_and_set_private_key(self, private_key_store, source=None):
+    def _decrypt_and_set_private_key(self, private_key_store, key_file=None):
         """Returns ``True`` on success, otherwise ``None`` and sets ``private_key_error``."""
         self._private_key_error = None
         problem = self._private_key_store_problem(private_key_store)
         if problem:
-            self._invalid_store(problem, source)
+            self._invalid_store(problem, key_file)
             return None
         if not self.password:
             raise AttributeError('No password found! Password must be set ahead!')
@@ -330,11 +330,11 @@ class CryptoUtility:
         except (ValueError, TypeError) as e:
             # nacl.exceptions.ValueError and binascii.Error are ValueErrors as well.
             print(e)
-            self._invalid_store(str(e), source)
+            self._invalid_store(str(e), key_file)
             return None
         except exceptions.CryptoError as e:
             print(e)
-            self._wrong_password(source)
+            self._wrong_password(key_file)
             return None
         self.private_key = private_key
         self.public_key = private_key.public_key
