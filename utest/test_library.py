@@ -781,3 +781,27 @@ class TestNamesDocsAndTagsAreMasked:
         assert run.rc == 1
         run.assert_no_leak()
         assert SECRET not in run.console
+
+
+def test_control_structures_do_not_break_the_listener(robot_env):
+    """Deprecated attributes of control structure results must not be read (warnings)."""
+    run = robot_env(f"""
+        *** Settings ***
+        {LIBRARY}
+
+        *** Test Cases ***
+        Control Structures
+            ${{plain}}    Get Decrypted Text    ${{CIPHER}}
+            TRY
+                Should Be Equal    ${{plain}}    other
+            EXCEPT    AS    ${{error}}
+                Log    caught
+            END
+            IF    True    No Operation
+            FOR    ${{i}}    IN RANGE    1
+                No Operation
+            END
+        """)
+    assert run.rc == 0, run.console
+    assert 'Calling method' not in run.output
+    assert 'Calling method' not in run.console

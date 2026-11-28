@@ -371,10 +371,12 @@ class CryptoLibrary:
         """
         if not self.value_list:
             return
-        # Only read ``name`` where it is a real attribute: e.g. ``WhileIteration.name`` is
-        # deprecated in RF 7 and emits a warning.
-        has_name = isinstance(result, NAMED_RESULTS)
-        for attribute in ('name', 'doc', 'message') if has_name else ('message',):
+        if result.message:
+            result.message = self._conceal(result.message)
+        # Control structures only have deprecated ``name``/``tags`` attributes that warn in RF 7.
+        if not isinstance(result, NAMED_RESULTS):
+            return
+        for attribute in ('name', 'doc'):
             value = getattr(result, attribute, None)
             if isinstance(value, str) and value:
                 setattr(result, attribute, self._conceal(value))
