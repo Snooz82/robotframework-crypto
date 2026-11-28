@@ -31,7 +31,7 @@ Each bug fix starts with a failing test that reproduces it (TDD).
   and `***` is inserted between every character of every log message.
 - [x] **Log masking regex is rebuilt for every log message** *(Fixed in Stage 2.)* – `secret_pattern` is a property that
   re-compiles the pattern on each access (performance; called per message and per FOR iteration).
-- [ ] **`key_path` documentation is wrong** – docs say a relative path is relative to
+- [x] **`key_path` documentation is wrong** *(Fixed in Stage 2.)* – docs say a relative path is relative to
   `cryptoutility.py`; it is actually resolved against the current working directory.
 - [ ] **Default key store lives inside the installed package** (`CryptoLibrary/keys`) – keys can
   get lost on reinstall/upgrade of the package. Consider a user/config directory instead.
@@ -48,10 +48,10 @@ Each bug fix starts with a failing test that reproduces it (TDD).
 
 ## Security / design
 
-- [ ] **`password_hash.json` is password-equivalent** – it stores SHA-512(password), which is the
+- [x] **`password_hash.json` is password-equivalent** – it stores SHA-512(password), which is the
   exact input to the argon2 KDF. Whoever has that file can unlock the private key; it gives no
   protection beyond hiding the original password. *Won't fix (by design: it is a saved
-  password). Document it clearly.*
+  password). Documented in Stage 2.*
 
 ## Cleanup
 
