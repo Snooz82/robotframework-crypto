@@ -45,14 +45,11 @@ jobs:
         # release and every platform is covered at least once. Old RF versions run on old
         # Python versions, the newest RF ("latest") on the newest Python.
         include:
-          - { os: ubuntu-latest, python: '3.11', rf: '6.0.*' }
-          - { os: windows-latest, python: '3.11', rf: '6.1.*' }
-          - { os: ubuntu-latest, python: '3.12', rf: '7.0.*' }
-          - { os: macos-latest, python: '3.12', rf: '7.1.*' }
-          - { os: ubuntu-latest, python: '3.13', rf: '7.2.*' }
-          - { os: windows-latest, python: '3.13', rf: '7.3.*' }
-          - { os: macos-latest, python: '3.14', rf: '7.4.*' }
-          - { os: ubuntu-latest, python: '3.15', rf: latest }
+          - { os: ubuntu-latest, python: '3.11', rf: '7.1.*' }
+          - { os: windows-latest, python: '3.12', rf: '7.2.*' }
+          - { os: macos-latest, python: '3.13', rf: '7.3.*' }
+          - { os: windows-latest, python: '3.14', rf: '7.4.*' }
+          - { os: macos-latest, python: '3.15', rf: latest }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

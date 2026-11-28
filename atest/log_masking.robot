@@ -32,8 +32,6 @@ Collections Are Masked
     Dictionaries Should Be Equal    ${dict}    ${copy}
 
 Control Structures Are Masked
-    [Documentation]    Masking FOR loop variables needs the RF 7 ``start_for_iteration`` listener.
-    [Tags]    require-rf7
     ${decrypted}    Get Decrypted Text    ${CIPHER}
     @{dec_list}    Create List    ${decrypted}    ${decrypted}
     FOR    ${a}    ${b}    IN ZIP    ${dec_list}    ${dec_list}

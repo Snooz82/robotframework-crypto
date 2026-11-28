@@ -16,18 +16,9 @@ from pathlib import Path
 import pytest
 import robot
 from robot.api import ExecutionResult
-from robot.version import VERSION as RF_VERSION
 
 SECRET = 'Pl41n-S3cr3t-Value'
 OTHER_SECRET = 'An0ther-H1dden-Value'
-RF_MAJOR = int(RF_VERSION.split('.')[0])
-
-
-def _all_tests(suite):
-    """``TestSuite.all_tests`` only exists since RF 6.1."""
-    yield from suite.tests
-    for child in suite.suites:
-        yield from _all_tests(child)
 
 
 @dataclass
@@ -55,12 +46,12 @@ class RobotRun:
                 if fixture:
                     collect(fixture)
 
-        for test in _all_tests(self.result.suite):
+        for test in self.result.suite.all_tests:
             collect(test)
         return messages
 
     def test_status(self, name: str) -> str:
-        return next(t for t in _all_tests(self.result.suite) if t.name == name).status
+        return next(t for t in self.result.suite.all_tests if t.name == name).status
 
 
 @pytest.fixture
@@ -218,11 +209,6 @@ def test_secret_with_regex_characters_is_masked(robot_env, key_store):
     assert 'a-b-c' in run.messages()
 
 
-@pytest.mark.xfail(
-    RF_MAJOR < 7,
-    reason='FOR iteration variables are only masked with the RF 7 start_for_iteration listener',
-    strict=True,
-)
 def test_for_loop_variables_are_masked(robot_env):
     run = robot_env(f"""
         *** Settings ***

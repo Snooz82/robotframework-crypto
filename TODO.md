@@ -12,9 +12,9 @@ Each bug fix starts with a failing test that reproduces it (TDD).
   test (`<status>` in `output.xml`) is not masked. `Should Be Equal    ${secret}    other`
   or `Fail    msg ${secret}` writes the plain text to `output.xml`, log and report.
   (Found in Stage 1 while writing log masking tests.)
-- [ ] **FOR loop variables leak on RF 6** – masking of FOR iteration variables relies on the
-  `start_for_iteration` listener method that only exists since RF 7. On RF 6 the loop values
-  are written to `output.xml` in plain text. Covered by an `xfail` test on RF 6.
+- [x] **FOR loop variables leak on RF 6** – masking of FOR iteration variables relies on the
+  `start_for_iteration` listener method that only exists since RF 7.
+  *(Resolved in Stage 2: Robot Framework >= 7.1 is required.)*
 - [ ] **`CryptoClient` crashes on an invalid public key** – `set_public_key_from_string` calls
   `questionary.print(e)` with the exception object, which raises
   `AttributeError: 'ValueError' object has no attribute 'replace'`.
@@ -48,7 +48,8 @@ Each bug fix starts with a failing test that reproduces it (TDD).
 
 - [ ] **`password_hash.json` is password-equivalent** – it stores SHA-512(password), which is the
   exact input to the argon2 KDF. Whoever has that file can unlock the private key; it gives no
-  protection beyond hiding the original password. Document clearly or redesign.
+  protection beyond hiding the original password. *Won't fix (by design: it is a saved
+  password). Document it clearly.*
 
 ## Cleanup
 

@@ -29,7 +29,7 @@ classifiers = [
   "Framework :: Robot Framework :: Library",
 ]
 dependencies = [
-  "robotframework >= 6.0",
+  "robotframework >= 7.1",
   "PyNaCl >= 1.5.0",
   "questionary >= 2.0.1",
 ]
@@ -113,7 +113,7 @@ source = ["CryptoLibrary", "CryptoClient"]
 branch = true
 
 [tool.coverage.report]
-# Unit test branch coverage is ~95 % (RF 7) and ~94 % (RF 6). Raise when coverage grows.
+# Unit test branch coverage is ~95 %. Raise when coverage grows.
 fail_under = 93
 precision = 1
 show_missing = true
