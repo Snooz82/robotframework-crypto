@@ -35,7 +35,7 @@ Each bug fix starts with a failing test that reproduces it (TDD).
   `cryptoutility.py`; it is actually resolved against the current working directory.
 - [ ] **Default key store lives inside the installed package** (`CryptoLibrary/keys`) – keys can
   get lost on reinstall/upgrade of the package. Consider a user/config directory instead.
-- [ ] **`CryptoUtility(password=...)` is ignored** – `__init__` sets `self.password = password`
+- [x] **`CryptoUtility(password=...)` is ignored** *(Fixed in Stage 2.)* – `__init__` sets `self.password = password`
   and then overwrites `self._password_hash = None` a few lines later. Callers must set
   `crypto.password` after construction. (Found while writing unit tests.)
 - [ ] **Failed key import continues the flow** – in `Encrypter.set_key_pair_from_string`, a failed

@@ -38,11 +38,7 @@ def key_path(tmp_path: Path) -> str:
 @pytest.fixture
 def make_crypto(key_path: str) -> Callable[..., CryptoUtility]:
     def _make(password: str | None = None) -> CryptoUtility:
-        # The ``password`` constructor argument is currently ignored (see TODO.md),
-        # so the password is set the same way CryptoLibrary does it.
-        crypto = CryptoUtility(key_path=key_path)
-        crypto.password = password
-        return crypto
+        return CryptoUtility(key_path=key_path, password=password)
 
     return _make
 

@@ -318,3 +318,18 @@ class TestErrorMessages:
         monkeypatch.setattr(os, 'access', lambda path, mode: False)
         with pytest.raises(PermissionError, match=r'Permission Denied\. key_path: '):
             CryptoUtility(key_path)
+
+
+class TestConstructorPassword:
+    def test_password_argument_is_used(self, key_path, make_crypto, password):
+        assert CryptoUtility(key_path, password=password).password == make_crypto(password).password
+
+    def test_password_argument_decrypts(self, key_store, key_path, password):
+        cipher = key_store.encrypt_text('secret')
+        assert CryptoUtility(key_path, password=password).decrypt_text(cipher) == 'secret'
+
+    def test_password_argument_overrides_saved_password(
+        self, key_store_with_saved_password, key_path
+    ):
+        saved = key_store_with_saved_password.password
+        assert CryptoUtility(key_path, password='other').password != saved
