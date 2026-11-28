@@ -8,7 +8,7 @@ Each bug fix starts with a failing test that reproduces it (TDD).
 - [x] **Readme file name case mismatch** – `setup.py` opened `README.rst`, but the file was
   `Readme.rst`. Building on a case-sensitive file system (Linux, CI) failed.
   *(Fixed in Stage 1: `setup.py` removed, file renamed to `README.rst`.)*
-- [ ] **Secrets leak through failure messages** – the status message of a failing keyword or
+- [x] **Secrets leak through failure messages** *(Fixed in Stage 2, GitHub #18.)* – the status message of a failing keyword or
   test (`<status>` in `output.xml`) is not masked. `Should Be Equal    ${secret}    other`
   or `Fail    msg ${secret}` writes the plain text to `output.xml`, log and report.
   (Found in Stage 1 while writing log masking tests.)
